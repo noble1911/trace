@@ -227,6 +227,7 @@ pub fn run() {
             commands::agent_chat::answer_chat_prompt,
             commands::agent_chat::interrupt_chat_agent,
             commands::agent_chat::stop_chat_subagent,
+            commands::agent_chat::chat_agent_control,
             commands::agent_chat::load_journal,
             commands::agent_options::agent_options,
             commands::agent_options::set_agent_option,

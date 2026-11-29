@@ -22,7 +22,7 @@ import { QueueList } from "./QueueList";
 import { SendSlot } from "./SendSlot";
 import { SlashMenu } from "./SlashMenu";
 import { keepExisting } from "./sendFiles";
-import { expandSaved } from "./slash";
+import { type Builtin, type BuiltinName, builtinFor, expandSaved } from "./slash";
 
 interface ComposerProps {
   workspaceId: string;
@@ -38,6 +38,9 @@ interface ComposerProps {
   running: boolean;
   /** Set while the agent is stopped: sending starts it, and the message waits in the queue. */
   onStart?: () => void;
+  /** Commands trace runs itself (`/mcp`, `/login`, `/exit`): listed, and never sent. */
+  builtins?: readonly Builtin[];
+  onBuiltin?: (name: BuiltinName) => void;
 }
 
 /** A drag carries files from the desktop (not a pane tab or a card). */
@@ -49,8 +52,9 @@ const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
 // turn ends instead, and ⌘Enter interrupts the turn and sends it (`useDeliver`).
 // The box grows to show the whole message. Files go with it from the paperclip, a
 // paste (a screenshot) or a drop onto the box. Esc interrupts (the pane hears it,
-// wherever focus is). Typing `/` lists the agent's slash commands and the user's
-// saved prompts; `/name` + Enter puts a saved prompt's text in the box. What's typed
+// wherever focus is). Typing `/` lists the agent's slash commands, the user's
+// saved prompts and trace's own commands; `/name` + Enter puts a saved prompt's
+// text in the box, and runs one of trace's (it never reaches the agent). What's typed
 // and attached is the workspace's draft (`drafts.ts`): it waits, across closing the
 // detail and restarts, until it's sent. Send and Stop share one slot (`SendSlot`),
 // which gains a caret for the other ways to send while the agent works: what each
@@ -65,6 +69,8 @@ export function Composer({
   slashCommands,
   running,
   onStart,
+  builtins,
+  onBuiltin,
 }: ComposerProps) {
   const text = useDraftText(workspaceId);
   const setText = (next: string) => useDrafts.getState().setText(workspaceId, next);
@@ -73,7 +79,7 @@ export function Composer({
   /** Sends wait their turn while one checks its files, so they go in the order typed. */
   const sendChain = useRef(Promise.resolve());
   const files = useAttachments(workspaceId);
-  const slash = useSlash(text, setText, slashCommands);
+  const slash = useSlash(text, setText, slashCommands, builtins, onBuiltin);
   // Fit the box to its text: all of it shows, however long (no inner scroll).
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
   useLayoutEffect(() => {
@@ -100,6 +106,13 @@ export function Composer({
   const deliver = useDeliver({ workspaceId, busy, working, onInterrupt, onStart });
   const submit = (how: DeliverHow = "now") => {
     if (!canSend) return;
+    // `/mcp`, `/login`, `/exit`: trace's to run, not the agent's to read.
+    const builtin = builtinFor(text, slash.entries);
+    if (builtin !== null && onBuiltin) {
+      setText("");
+      onBuiltin(builtin);
+      return;
+    }
     // `/name` for a saved prompt fills the box with it, to edit before sending.
     const saved = expandSaved(text, slash.entries);
     if (saved !== null) {

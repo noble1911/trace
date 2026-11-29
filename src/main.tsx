@@ -53,6 +53,7 @@ import "@/domains/agentChat/attachments.css";
 import "@/domains/agentChat/subagents.css";
 import "@/domains/agentChat/background.css";
 import "@/domains/agentChat/transport.css";
+import "@/domains/agentChat/mcp.css";
 import "@/domains/agentChat/compact.css";
 import "@/domains/plans/plans.css";
 import "@/domains/plans/plans-print.css";

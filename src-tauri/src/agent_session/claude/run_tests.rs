@@ -185,3 +185,43 @@ fn without_tools_an_mcp_request_is_refused() {
         .expect("answered");
     assert!(refused.contains("\"error\""), "{refused}");
 }
+
+#[test]
+fn a_control_request_is_written_and_its_answer_goes_to_its_caller() {
+    use crate::agent_session::control::ChatControl;
+    let (answered, answer) = channel();
+    let (orphaned, never) = channel();
+    let reply = r#"{"type":"control_response","response":{"subtype":"success","request_id":"control-1","response":{"mcpServers":[{"name":"docs","status":"needs-auth","config":{"type":"http","url":"https://docs.example.com/mcp","headers":{"Authorization":"Bearer t"}},"transport":"http"}]}}}"#;
+    let (calls, texts, _) = drive(
+        false,
+        0,
+        vec![
+            Cmd::Control(ChatControl::McpStatus, answered),
+            Cmd::Line(reply.to_string()),
+            // Claude never answers this one: the agent ends first.
+            Cmd::Control(
+                ChatControl::McpReconnect {
+                    server_name: "docs".into(),
+                },
+                orphaned,
+            ),
+            Cmd::Eof,
+        ],
+    );
+    let first: serde_json::Value = serde_json::from_str(&calls.written[0]).expect("json");
+    assert_eq!(
+        first,
+        serde_json::json!({"type": "control_request", "request_id": "control-1",
+            "request": {"subtype": "mcp_status"}})
+    );
+    assert!(calls.written[1].contains(r#""subtype":"mcp_reconnect""#));
+    let got = answer.recv().expect("an answer").expect("a yes");
+    assert_eq!(
+        got,
+        serde_json::json!({"servers": [{"name": "docs", "status": "needs-auth", "transport": "http"}]})
+    );
+    // The caller hears the agent ended, rather than waiting out its timeout.
+    assert!(never.recv().is_err());
+    // Neither became a row in the conversation: only the exit says anything.
+    assert_eq!(texts, ["Claude exited."]);
+}

@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import type { SlashEntry } from "./slash";
 
 // The slash menu above the composer while you type `/…`: the user's saved prompts
-// (marked, with their title) and the agent's own commands, with what each takes
-// and does. It lists every match and scrolls, keeping the picked row in view.
+// (marked, with their title), trace's own commands (`/mcp`, `/login`, `/exit`) and
+// the agent's own commands, with what each takes and does. It lists every match and scrolls, keeping the picked row in view.
 
 interface SlashMenuProps {
   matches: SlashEntry[];
@@ -26,7 +26,7 @@ export function SlashMenu({ matches, active, onPick }: SlashMenuProps) {
     >
       {matches.map((entry, i) => (
         <button
-          key={`${entry.saved ? "s" : "c"}:${entry.label}`}
+          key={`${entry.saved ? "s" : entry.builtin ? "b" : "c"}:${entry.label}`}
           type="button"
           role="option"
           aria-selected={i === active}
@@ -49,6 +49,7 @@ export function SlashMenu({ matches, active, onPick }: SlashMenuProps) {
           {entry.detail?.description && (
             <span className="ac-slash-title">{entry.detail.description}</span>
           )}
+          {entry.builtin && <span className="ac-slash-title">{entry.builtin.description}</span>}
           {entry.saved && (
             <>
               <span className="ac-slash-title">{entry.saved.title}</span>

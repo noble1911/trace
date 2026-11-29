@@ -247,6 +247,15 @@ pub fn interrupt(state: &AppState, workspace_id: &str) -> Result<(), String> {
     state.chat_agents.with(workspace_id, |a| a.interrupt())
 }
 
+/// Send a running agent a request whose answer its caller waits on.
+pub fn control(
+    state: &AppState,
+    workspace_id: &str,
+    request: super::control::ChatControl,
+) -> Result<super::control::ControlAnswer, String> {
+    state.chat_agents.with(workspace_id, |a| a.control(request))
+}
+
 /// Stop one of a running agent's subagents, named by the call that started it.
 pub fn stop_subagent(state: &AppState, workspace_id: &str, call_id: &str) -> Result<(), String> {
     state
