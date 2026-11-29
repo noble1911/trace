@@ -23,7 +23,9 @@ interface AgentPaneProps {
 export function AgentPane({ workspaceId, cli, run, hint }: AgentPaneProps) {
   const isChat = useIsChatAgent(workspaceId);
   if (isChat) {
-    return <ChatAgentPane workspaceId={workspaceId} onStart={() => void run.start()} />;
+    return (
+      <ChatAgentPane workspaceId={workspaceId} onStart={() => void run.start()} onStop={run.stop} />
+    );
   }
   return (
     <ChatSurface workspaceId={workspaceId} cli={cli}>

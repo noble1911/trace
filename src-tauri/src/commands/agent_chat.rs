@@ -3,9 +3,12 @@
 //! stops and resumes through the same commands as a terminal one
 //! (`start_agent`, `start_session`, `stop_agent`, …), which pick the transport.
 
+use std::sync::mpsc::RecvTimeoutError;
+
 use tauri::State;
 
 use crate::agent_session::attachments::preview::{self, PreviewError};
+use crate::agent_session::control::ChatControl;
 use crate::agent_session::journal::{Answer, JournalRow};
 use crate::agent_session::runtime::{self, ChatAgentState};
 use crate::agent_session::transport::Transport;
@@ -98,6 +101,25 @@ pub fn interrupt_chat_agent(
     workspace_id: String,
 ) -> Result<(), String> {
     runtime::interrupt(&state, &workspace_id)
+}
+
+/// `/mcp` and `/login`: send the agent one of the requests behind them and
+/// wait for its answer, off the main thread (a sign-in waits on the browser).
+#[tauri::command]
+pub async fn chat_agent_control(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    request: ChatControl,
+) -> Result<serde_json::Value, String> {
+    let wait = request.timeout();
+    let answer = runtime::control(&state, &workspace_id, request)?;
+    tauri::async_runtime::spawn_blocking(move || match answer.recv_timeout(wait) {
+        Ok(result) => result,
+        Err(RecvTimeoutError::Timeout) => Err("Claude didn't answer in time.".to_string()),
+        Err(RecvTimeoutError::Disconnected) => Err("The agent stopped.".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Stop one subagent (by the call that started it); the agent and its turn go on.

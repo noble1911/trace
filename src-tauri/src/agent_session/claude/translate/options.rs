@@ -90,6 +90,10 @@ impl Translator {
     /// refusal is a warning row.
     pub(super) fn control_response(&mut self, m: &Value, out: &mut Vec<Out>) {
         let r = &m["response"];
+        if let Some(answer) = self.control_answer(r) {
+            out.push(answer);
+            return;
+        }
         let change = str_at(r, "request_id").and_then(|id| self.options.pending.remove(id));
         if str_at(r, "subtype") == Some("error") {
             let text = str_at(r, "error").unwrap_or("Claude refused a request.");

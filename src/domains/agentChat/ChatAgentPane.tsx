@@ -7,11 +7,14 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatList } from "./ChatList";
 import { Composer } from "./Composer";
 import { type ChatView, ChatViewContext } from "./chatContext";
+import { useBuiltinCommands } from "./hooks/useBuiltinCommands";
 import { useAgentWorking, useChat } from "./hooks/useChat";
 import { useChatKeys } from "./hooks/useChatKeys";
 import { useJournalFeed } from "./hooks/useJournalFeed";
 import { useQueueFlush } from "./hooks/useQueueFlush";
 import { useWorkspaceRoot } from "./hooks/useWorkspaceRoot";
+import { LoginPanel } from "./LoginPanel";
+import { McpPanel } from "./McpPanel";
 import { isTurnLive } from "./projection";
 import { useAgentChatStore, useJournal } from "./store";
 import { isWaitingOnYou } from "./waiting";
@@ -26,6 +29,8 @@ interface ChatAgentPaneProps {
    * counts as always running.
    */
   onStart?: () => void;
+  /** Stop the agent, the way the view's own Stop does: what `/exit` runs. */
+  onStop?: () => void | Promise<void>;
   /** A record, not an agent to talk to (a finished scheduled run): no composer. */
   readOnly?: boolean;
 }
@@ -39,6 +44,7 @@ export function ChatAgentPane({
   workspaceId,
   expandAll = false,
   onStart,
+  onStop,
   readOnly = false,
 }: ChatAgentPaneProps) {
   useJournalFeed(workspaceId);
@@ -68,6 +74,13 @@ export function ChatAgentPane({
     void actions
       .interrupt(workspaceId)
       .catch((e) => toast.error(`Couldn't interrupt: ${String(e)}`));
+  // `/mcp`, `/login` and `/exit`: trace runs them (a Claude agent's TUI-only commands).
+  const commands = useBuiltinCommands(
+    workspaceId,
+    (info?.agent ?? "claude") === "claude",
+    !stopped,
+    onStop
+  );
   const paneRef = useRef<HTMLDivElement>(null);
   useChatKeys(paneRef, { working, interrupt });
 
@@ -108,7 +121,15 @@ export function ChatAgentPane({
             slashCommands={info?.slashCommands ?? []}
             running={!stopped}
             onStart={stopped ? onStart : undefined}
+            builtins={commands.builtins}
+            onBuiltin={commands.run}
           />
+        )}
+        {commands.panel === "mcp" && (
+          <McpPanel workspaceId={workspaceId} running={!stopped} onClose={commands.close} />
+        )}
+        {commands.panel === "login" && (
+          <LoginPanel workspaceId={workspaceId} running={!stopped} onClose={commands.close} />
         )}
       </div>
     </ChatViewContext.Provider>

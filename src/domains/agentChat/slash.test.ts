@@ -1,7 +1,14 @@
 // Run: `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { expandSaved, type SlashPrompt, slashEntries, slashMatches } from "./slash.ts";
+import {
+  builtinFor,
+  CHAT_BUILTINS,
+  expandSaved,
+  type SlashPrompt,
+  slashEntries,
+  slashMatches,
+} from "./slash.ts";
 
 const prompt = (name: string, body = `${name} body`): SlashPrompt => ({
   name,
@@ -102,5 +109,64 @@ describe("expandSaved", () => {
     assert.equal(expandSaved("/p", entries), null);
     assert.equal(expandSaved("/pr now", entries), null);
     assert.equal(expandSaved("pr", entries), null);
+  });
+});
+
+describe("trace's own commands", () => {
+  const entries = slashEntries(["compact", "mcp"], [prompt("login", "Mine")], [], CHAT_BUILTINS);
+
+  it("are listed after saved prompts and before the agent's, with what they do", () => {
+    assert.deepEqual(
+      entries.map((e) => e.label),
+      ["saved:login", "mcp", "login", "exit", "compact"]
+    );
+    assert.match(entries[1].builtin?.description ?? "", /MCP servers/);
+  });
+
+  it("take their name from the agent's command and a saved prompt", () => {
+    assert.equal(entries.filter((e) => e.label === "mcp").length, 1);
+    assert.equal(entries.find((e) => e.label === "mcp")?.builtin?.name, "mcp");
+    assert.equal(expandSaved("/saved:login", entries), "Mine");
+  });
+
+  it("stand in for Claude Code's own description of them while it's stopped", () => {
+    const details = [{ name: "mcp", description: "Manage MCP servers", argumentHint: "" }];
+    const stopped = slashEntries([], [], details, CHAT_BUILTINS);
+    assert.deepEqual(
+      stopped.map((e) => e.label),
+      ["mcp", "login", "exit"]
+    );
+    assert.equal(stopped[0].detail, undefined);
+  });
+
+  it("are found by prefix like any command", () => {
+    assert.deepEqual(
+      slashMatches("/l", entries)?.map((e) => e.label),
+      ["saved:login", "login"]
+    );
+    assert.deepEqual(
+      slashMatches("/ex", entries)?.map((e) => e.label),
+      ["exit"]
+    );
+  });
+
+  it("run when typed in full, trimmed and any case, and never otherwise", () => {
+    assert.equal(builtinFor("/mcp", entries), "mcp");
+    assert.equal(builtinFor("  /LOGIN \n", entries), "login");
+    assert.equal(builtinFor("/exit", entries), "exit");
+    assert.equal(builtinFor("/mc", entries), null);
+    assert.equal(builtinFor("/mcp list", entries), null);
+    assert.equal(builtinFor("/compact", entries), null);
+    assert.equal(builtinFor("/saved:login", entries), null);
+    assert.equal(builtinFor("please /exit", entries), null);
+  });
+
+  it("aren't offered where nobody asked for them", () => {
+    const plain = slashEntries(["compact"], [], []);
+    assert.equal(builtinFor("/mcp", plain), null);
+    assert.deepEqual(
+      plain.map((e) => e.label),
+      ["compact"]
+    );
   });
 });

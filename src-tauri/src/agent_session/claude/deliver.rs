@@ -63,6 +63,8 @@ pub(super) fn deliver(
             });
             process.write_line(&refused.to_string());
         }
+        // `run` hands these to whoever asked; nobody else is waiting on them.
+        Out::Control { .. } => {}
     }
 }
 

@@ -16,9 +16,12 @@
 //!   row, its own rows carrying `parentCallId` (`subagents`); other background
 //!   tasks (shells, monitors, workflows) → `SessionInfo::background` (`tasks`).
 
+mod asks;
 mod context;
+mod control;
 mod options;
 mod session;
+mod stream;
 mod subagents;
 mod tasks;
 mod turn;
@@ -29,7 +32,7 @@ use serde_json::{json, Value};
 
 use super::book::RowBook;
 use super::handback;
-use super::prompts::{self, str_at, Pending};
+use super::prompts::{str_at, Pending};
 use super::tools;
 use crate::agent_session::journal::{
     JournalBody, JournalRow, Message, Role, Status, Tone, ToolCall, ToolState,
@@ -48,6 +51,12 @@ pub enum Out {
     Mcp {
         request_id: String,
         message: Value,
+    },
+    /// The answer to a request a caller waits on (`control`): Claude's
+    /// `response` body, or its refusal.
+    Control {
+        request_id: String,
+        result: Result<Value, String>,
     },
 }
 
@@ -93,6 +102,8 @@ pub struct Translator {
     context: context::ContextState,
     /// Option changes sent, until Claude answers (`options`).
     options: options::OptionRequests,
+    /// Requests sent for a caller (`/mcp`, `/login`), until Claude answers.
+    controls: control::ControlRequests,
 }
 
 struct PendingCall {
@@ -136,6 +147,7 @@ impl Translator {
             cost_so_far: 0.0,
             context: context::ContextState::default(),
             options: options::OptionRequests::default(),
+            controls: control::ControlRequests::default(),
         }
     }
 
@@ -162,75 +174,6 @@ impl Translator {
             _ => {}
         }
         out
-    }
-
-    /// The row id for one block of one assistant message.
-    ///
-    /// Some builds send stream events with no message id anywhere on them. Left
-    /// to `msg::{index}`, every message of the session shares one row id, and a
-    /// row the book has retired starts its revisions at 0 again — which the
-    /// renderer reads as a stale copy of the first message and drops, so the
-    /// agent answers and the conversation shows nothing. A row's own place in
-    /// the journal is unique, so name it by that when the message isn't named.
-    fn block_id(&self, message_id: &str, index: u64) -> String {
-        if message_id.is_empty() {
-            format!("msg:s{}:{index}", self.book.next_seq())
-        } else {
-            format!("msg:{message_id}:{index}")
-        }
-    }
-
-    fn stream_event(&mut self, m: &Value, out: &mut Vec<Out>) {
-        // A subagent's text is its own business; its tool calls still show.
-        if !m["parent_tool_use_id"].is_null() {
-            return;
-        }
-        let e = &m["event"];
-        let mid = str_at(m, "api_message_id")
-            .or_else(|| str_at(&e["message"], "id"))
-            .unwrap_or_default()
-            .to_string();
-        let index = e["index"].as_u64().unwrap_or(0);
-        match str_at(e, "type") {
-            Some("message_start") => {
-                self.streamed.insert(mid);
-            }
-            Some("content_block_start") => {
-                let role = match str_at(&e["content_block"], "type") {
-                    Some("text") => Role::Assistant,
-                    Some("thinking") => Role::Reasoning,
-                    _ => return,
-                };
-                let row_id = self.block_id(&mid, index);
-                let text = String::new();
-                self.blocks
-                    .insert((mid, index), Block { row_id, role, text });
-            }
-            Some("content_block_delta") => {
-                let d = &e["delta"];
-                let piece = str_at(d, "text").or_else(|| str_at(d, "thinking"));
-                let Some(piece) = piece.filter(|p| !p.is_empty()) else {
-                    return;
-                };
-                let turn = self.turn_id(out);
-                if let Some(block) = self.blocks.get_mut(&(mid, index)) {
-                    block.text.push_str(piece);
-                    let body = message(block.role, &block.text, true);
-                    out.push(Out::Row(self.book.put(&block.row_id, Some(&turn), body)));
-                }
-            }
-            Some("content_block_stop") => {
-                let Some(block) = self.blocks.remove(&(mid, index)) else {
-                    return;
-                };
-                if self.book.get(&block.row_id).is_some() {
-                    let body = message(block.role, &block.text, false);
-                    out.push(Out::Row(self.book.put(&block.row_id, None, body)));
-                    self.book.retire(&block.row_id);
-                }
-            }
-            _ => {}
-        }
     }
 
     fn assistant(&mut self, m: &Value, out: &mut Vec<Out>) {
@@ -360,67 +303,6 @@ impl Translator {
                 self.book.retire(&id);
             }
         }
-    }
-
-    /// Whose rules answer this agent's permission prompts (`crate::permissions`).
-    pub fn decides_for(&mut self, workspace_id: &str) {
-        self.workspace_id = workspace_id.to_string();
-    }
-
-    fn control_request(&mut self, m: &Value, out: &mut Vec<Out>) {
-        let request_id = str_at(m, "request_id").unwrap_or_default().to_string();
-        let req = &m["request"];
-        if str_at(req, "subtype") == Some("mcp_message")
-            && str_at(req, "server_name") == Some(TOOLS_SERVER)
-        {
-            out.push(Out::Mcp {
-                request_id,
-                message: req["message"].clone(),
-            });
-            return;
-        }
-        if str_at(req, "subtype") != Some("can_use_tool") {
-            // Hooks would come this way; trace registers none.
-            out.push(Out::Reply(json!({
-                "type": "control_response",
-                "response": {"subtype": "error", "request_id": request_id,
-                             "error": "Not supported by trace."},
-            })));
-            return;
-        }
-        // In trace's own mode every call arrives here, bypassing Claude's checks:
-        // the rules answer most of them, and only what they leave open is a card.
-        // A question is for the user whatever the rules say, so it goes straight on.
-        let tool = str_at(req, "tool_name").unwrap_or_default();
-        if tool != "AskUserQuestion" && crate::permissions::trace_decides(&self.workspace_id, true)
-        {
-            let input = req.get("input").cloned().unwrap_or(Value::Null);
-            match crate::permissions::decide(&self.workspace_id, tool, &input) {
-                crate::permissions::Decision::Allow => {
-                    out.push(Out::Reply(prompts::allow(&request_id, &input)));
-                    return;
-                }
-                crate::permissions::Decision::Deny(why) => {
-                    out.push(Out::Reply(prompts::deny(&request_id, &why)));
-                    return;
-                }
-                crate::permissions::Decision::Ask => {}
-            }
-        }
-        // A subagent's prompt belongs to its turn, which may have ended.
-        let parent = str_at(req, "tool_use_id")
-            .and_then(|c| self.tools.get(c))
-            .and_then(|c| c.parent.clone());
-        let turn = self.row_turn(parent.as_deref(), out);
-        let (body, pending) = if str_at(req, "tool_name") == Some("AskUserQuestion") {
-            let (set, pending) = prompts::questions(&request_id, req);
-            (JournalBody::Question(set), pending)
-        } else {
-            let (approval, pending) = prompts::approval(&request_id, req);
-            (JournalBody::Approval(approval), pending)
-        };
-        out.push(Out::Row(self.book.put(&pending.row_id, Some(&turn), body)));
-        self.pending.insert(request_id, pending);
     }
 
     /// A status row of trace's own (a prompt that couldn't be answered).

@@ -1,7 +1,13 @@
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useSavedPrompts } from "@/domains/savedPrompts/store";
 import { useCommandDetails } from "../claudeCatalog";
-import { type SlashEntry, slashEntries, slashMatches } from "../slash";
+import {
+  type Builtin,
+  type BuiltinName,
+  type SlashEntry,
+  slashEntries,
+  slashMatches,
+} from "../slash";
 
 export interface Slash {
   /** Everything `/` offers: saved prompts and the agent's commands. */
@@ -18,11 +24,13 @@ export interface Slash {
 
 // The composer's slash menu: what it lists, which row is picked, and its keys.
 // Picking a command types `/command `; picking a saved prompt puts its text in the
-// box to edit, not sending it.
+// box to edit, not sending it; picking one of trace's own (`builtins`) runs it.
 export function useSlash(
   text: string,
   setText: (text: string) => void,
-  commands: readonly string[]
+  commands: readonly string[],
+  builtins: readonly Builtin[] = [],
+  onBuiltin?: (name: BuiltinName) => void
 ): Slash {
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
@@ -30,14 +38,19 @@ export function useSlash(
   useEffect(() => useSavedPrompts.getState().ensure(), []);
   const details = useCommandDetails();
   const entries = useMemo(
-    () => slashEntries(commands, prompts, details),
-    [commands, prompts, details]
+    () => slashEntries(commands, prompts, details, builtins),
+    [commands, prompts, details, builtins]
   );
   const matches = closed ? null : slashMatches(text, entries);
 
   const pick = (entry: SlashEntry) => {
-    setText(entry.saved ? entry.saved.body : `/${entry.label} `);
     setActive(0);
+    if (entry.builtin) {
+      setText("");
+      onBuiltin?.(entry.builtin.name);
+      return;
+    }
+    setText(entry.saved ? entry.saved.body : `/${entry.label} `);
   };
   const reset = () => {
     setActive(0);

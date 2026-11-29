@@ -21,6 +21,7 @@ pub mod backfill;
 pub mod brands;
 pub mod claude;
 pub mod codex;
+pub mod control;
 pub mod journal;
 pub mod options;
 pub mod process;
@@ -228,6 +229,14 @@ pub trait AgentAdapter: Send {
     /// next start.
     fn set_options(&mut self, _changes: &AgentOptions) -> Result<bool, String> {
         Ok(false)
+    }
+    /// Send a request a caller waits on (`/mcp`, `/login`): the answer comes
+    /// on the returned channel. Only Claude takes them.
+    fn control(
+        &mut self,
+        _request: control::ChatControl,
+    ) -> Result<control::ControlAnswer, String> {
+        Err("This agent doesn't take /mcp or /login.".to_string())
     }
     /// End the agent.
     fn stop(&mut self);
