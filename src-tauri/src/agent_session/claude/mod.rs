@@ -19,6 +19,8 @@ pub(crate) mod tools;
 pub mod translate;
 
 #[cfg(test)]
+mod control_smoke;
+#[cfg(test)]
 mod run_tests;
 #[cfg(test)]
 mod sdk_mcp_smoke;

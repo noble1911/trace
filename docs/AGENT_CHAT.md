@@ -236,6 +236,23 @@ with the next message and every one after. `SessionInfo` carries `effort`, `perm
 `provider`: Claude's from its answers, `init` and `status`; Codex's from `thread/start` and the
 overrides. A stopped agent's pickers show what its next start uses.
 
+## `/mcp` and `/login` over control requests
+
+Claude Code's Agent SDK sends these; they aren't documented. Probed against 2.1.332 and recorded
+in `agent_session/claude/fixtures/mcp_login.jsonl`; `claude::control` has the shapes, and
+`cargo test --lib control_smoke -- --ignored` runs them against a real `claude` (see its doc).
+The renderer sends a closed set (`agent_session::control::ChatControl`) through
+`chat_agent_control`, which waits for Claude's answer; a refusal is the caller's to show, never
+a row in the conversation (`translate/control.rs`).
+
+| Command | Requests | Notes |
+| --- | --- | --- |
+| `/mcp` | `mcp_status`, `mcp_reconnect`, `mcp_toggle`, `mcp_authenticate`, `mcp_oauth_callback_url`, `mcp_clear_auth` | A sign-in answers `authUrl` with a `localhost` redirect that Claude itself listens on: trace opens the page, Claude stores the tokens (its own store, shared by every session on the computer) and reconnects the server, and the panel reads `mcp_status` until it changes. Where that listener can't be reached (a sandbox), the redirect address is pasted (`mcp_oauth_callback_url`). Server config (headers, env) never leaves the backend. |
+| `/login` | `claude_authenticate`, `claude_oauth_wait_for_completion`, `claude_oauth_callback` | `automaticUrl` redirects to Claude's own listener; `manualUrl` shows a `code#state` to paste. |
+
+These are Claude Code's own logins, not trace's Integrations → MCP servers (`mcp_auth/`), which
+sign trace itself in for sandboxes.
+
 ## The Codex adapter, as built
 
 `agent_session::codex`, built against codex-cli 0.147.0 (`codex app-server generate-ts
@@ -315,7 +332,12 @@ context-window size, Codex's own slash commands.
 - A composer: Enter sends; during a turn it steers it (`hooks/useDeliver`). ⌥Enter queues the
   message for when the turn ends (queued ones are editable, and Send now puts one into the running
   turn), ⌘Enter / Ctrl+Enter interrupts the turn and sends it first. The send button's caret lists
-  the three while the agent works. `/` lists the agent's slash commands.
+  the three while the agent works. `/` lists the agent's slash commands, and trace's own
+  (below).
+- `/mcp`, `/login` and `/exit`, which headless Claude doesn't have (they're the TUI's own
+  screens), are run by trace and never reach the agent (`slash.ts` `CHAT_BUILTINS`,
+  `hooks/useBuiltinCommands`). `/exit` is the view's Stop. `/mcp` and `/login` open a panel
+  that talks to the running Claude over control requests (next section).
 - Stopping: while anything runs (a turn, or subagents after it) the last row is "Working…" with
   the subagent count and Interrupt, and Esc interrupts wherever focus is while the chat is on
   screen (not from another text box or with a menu open; `hooks/useChatKeys`). A running
