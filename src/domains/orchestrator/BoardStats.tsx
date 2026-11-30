@@ -26,7 +26,12 @@ export function BoardStats({ board }: { board: BoardData }) {
   const setSprintGoal = useOrchestratorStore((s) => s.setSprintGoal);
 
   // Mirror the board: until the user picks, the filter defaults to themselves.
-  const assignee = effectiveAssignee(boardProvider, assigneeFilter, currentUser?.accountId ?? null);
+  const assignee = effectiveAssignee(
+    boardProvider,
+    assigneeFilter,
+    currentUser?.accountId ?? null,
+    board.issues
+  );
 
   const stats = useMemo<Stats>(
     () =>

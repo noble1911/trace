@@ -73,8 +73,13 @@ export function Board() {
   const isCustom = boardProvider === "custom";
   // The board's glyph before its name: its type's, or the icon chosen in its settings.
   const glyphBoard = boardKey && boardProvider ? { key: boardKey, provider: boardProvider } : null;
-  // Until the user picks, the filter defaults to themselves (`assignee.ts`).
-  const assignee = effectiveAssignee(boardProvider, assigneeFilter, currentUserId);
+  // Until the user picks, the filter defaults to themselves, if they're on it (`assignee.ts`).
+  const assignee = effectiveAssignee(
+    boardProvider,
+    assigneeFilter,
+    currentUserId,
+    data?.issues ?? []
+  );
 
   if (loading && !data) return <Centered title="Loading board…" />;
   if (error && !data) return <Centered title="Couldn't load the board" hint={error} />;
