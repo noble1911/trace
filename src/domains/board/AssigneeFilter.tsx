@@ -1,6 +1,7 @@
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { FilterChip } from "@/components/FilterChip";
 import type { Assignee, Issue } from "@/domains/issues/types";
+import { canFilterByAssignee } from "./assignee";
 
 // Unique assignees across the board's issues, alphabetical.
 function uniqueAssignees(issues: Issue[]): Assignee[] {
@@ -19,11 +20,13 @@ interface AssigneeFilterProps {
 }
 
 // Jira-style avatar row: click a face to filter the board to that assignee,
-// click it again (or Everyone) to clear. Hidden when the board has a single person.
+// click it again (or Everyone) to clear. Hidden when picking someone would change
+// nothing (`canFilterByAssignee`): one person on every ticket, or no one on any.
 // "Everyone", not "All": the state chips beside it start with their own All.
 export function AssigneeFilter({ issues, selected, onSelect }: AssigneeFilterProps) {
   const people = uniqueAssignees(issues);
-  if (people.length <= 1) return null;
+  const ids = people.map((p) => p.accountId);
+  if (!canFilterByAssignee(issues, ids, selected)) return null;
 
   return (
     <div className="assignee-filter">

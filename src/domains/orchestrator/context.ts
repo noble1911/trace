@@ -22,7 +22,7 @@ function boardAssignee(board: ReturnType<typeof useBoardStore.getState>): string
   const currentUserId = provider
     ? (useIssuesStore.getState().users[provider]?.accountId ?? null)
     : null;
-  return effectiveAssignee(provider, board.assigneeFilter, currentUserId);
+  return effectiveAssignee(provider, board.assigneeFilter, currentUserId, board.data?.issues ?? []);
 }
 
 /**
