@@ -286,30 +286,33 @@
   color: var(--fg-2);
 }
 
-/* A message's hover bar (MessageRow): Copy, Edit on yours, and when it was said;
-   under a reply, or under your bubble on the right. Quiet until the message is
-   hovered or holds focus, or its menu is open, or it says "Copied"; always there
-   without a pointer that hovers (trace-ui §5, the reveal recipe). */
+/* A message's bar (MessageRow): when it was said, always shown at the bar's outer
+   edge, and Copy (Edit on yours); under a reply, or under your bubble on the right.
+   The buttons are quiet until the message is hovered or holds focus, or its menu is
+   open, or it says "Copied"; always there without a pointer that hovers (trace-ui §5,
+   the reveal recipe). They keep their slots while hidden, so the time never moves. */
 .ac-msg-actions {
   display: flex;
   align-items: center;
   gap: 2px;
   height: var(--control-h-xs);
   margin: 2px 0 -6px;
+}
+.ac-msg-actions > :not(.ac-msg-time) {
   opacity: 0;
   transition: opacity 0.12s;
 }
 .ac-msg.mine .ac-msg-actions {
   justify-content: flex-end;
 }
-.ac-msg:hover .ac-msg-actions,
-.ac-msg:focus-within .ac-msg-actions,
-.ac-msg.menu-open .ac-msg-actions,
-.ac-msg-actions:has([aria-label="Copied"]) {
+.ac-msg:hover .ac-msg-actions > :not(.ac-msg-time),
+.ac-msg:focus-within .ac-msg-actions > :not(.ac-msg-time),
+.ac-msg.menu-open .ac-msg-actions > :not(.ac-msg-time),
+.ac-msg-actions:has([aria-label="Copied"]) > :not(.ac-msg-time) {
   opacity: 1;
 }
 @media (hover: none) {
-  .ac-msg-actions {
+  .ac-msg-actions > :not(.ac-msg-time) {
     opacity: 1;
   }
 }

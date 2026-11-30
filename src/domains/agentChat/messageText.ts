@@ -43,12 +43,16 @@ export function plainText(markdown: string): string {
   return out.join("\n").trim();
 }
 
-/** "14:05" today, else "3 Nov, 14:05": when a message was said, in its hover bar. */
+/**
+ * "3 Nov, 14:05", and "3 Nov 2025, 14:05" from another year: when a message was
+ * sent or received, under it. Always dated, as a conversation runs over days and
+ * is read back later.
+ */
 export function messageTime(at: number, now: number = Date.now()): string {
   const d = new Date(at);
   const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  if (new Date(now).toDateString() === d.toDateString()) return time;
-  const day = d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const year = d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  const day = d.toLocaleDateString(undefined, { day: "numeric", month: "short", year });
   return `${day}, ${time}`;
 }
 
