@@ -15,13 +15,13 @@ import type { Message } from "./types";
 
 // Words in the conversation: yours as a bubble on the right, the agent's as
 // prose (both Markdown), a system note as a quiet centred line, and its
-// reasoning as a folded "Thinking" row. Yours and its replies have a hover bar
-// under them (Copy, Edit on yours, and when it was said), quiet until the message
-// is hovered or holds focus; right-click lists the same and the plain-text copies.
+// reasoning as a folded "Thinking" row. Yours and its replies have a bar under
+// them: when it was said, always shown, and Copy (Edit on yours), quiet until the
+// message is hovered or holds focus; right-click lists the same and the plain-text copies.
 
 interface MessageRowProps {
   message: Message;
-  /** When it was said (the journal row's time), shown in its hover bar. */
+  /** When it was sent or received (the journal row's time), shown under it. */
   at?: number;
 }
 
@@ -71,6 +71,9 @@ function MessageShell({ message, at, mine = false, children }: ShellProps) {
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => openAt(selectionIn(ref.current))(e);
   // The message as drawn, read when it's copied (it may have re-rendered since).
   const html = () => (ref.current ? messageHtml(ref.current) : null);
+  // Yours from the moment it's sent; a reply from its first words, streaming or not.
+  const said = mine || message.text.trim() !== "";
+  const time = said && at !== undefined ? <MessageTime at={at} /> : null;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the menu's keyboard path is its bar's buttons (the context-menu key on one bubbles here) */}
@@ -80,9 +83,10 @@ function MessageShell({ message, at, mine = false, children }: ShellProps) {
         onContextMenu={text ? onContextMenu : undefined}
       >
         {children}
-        {/* The bar is there while a reply streams too, so finishing doesn't shift the chat. */}
+        {/* The bar is there while a reply streams too, so finishing doesn't shift the chat.
+            Its time is always shown, at the bar's outer edge; its buttons wait for a hover. */}
         <div className="ac-msg-actions">
-          {mine && at !== undefined && <MessageTime at={at} />}
+          {!mine && time}
           {edit && (
             <IconButton
               size="xs"
@@ -96,7 +100,7 @@ function MessageShell({ message, at, mine = false, children }: ShellProps) {
           {text && (
             <CopyButton text={text} html={html} label="Copy message" className="ac-msg-btn" />
           )}
-          {!mine && text && at !== undefined && <MessageTime at={at} />}
+          {mine && time}
         </div>
       </div>
       {menu && text && (

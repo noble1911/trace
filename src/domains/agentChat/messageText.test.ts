@@ -30,9 +30,14 @@ describe("a message as plain text", () => {
 });
 
 describe("a message's time", () => {
-  it("is the clock time today, with the day otherwise", () => {
-    const at = new Date(2026, 10, 8, 14, 5).getTime();
-    assert.ok(!messageTime(at, new Date(2026, 10, 8, 20, 0).getTime()).includes(","));
-    assert.ok(messageTime(at, new Date(2026, 10, 9, 9, 0).getTime()).includes(","));
+  const at = new Date(2026, 10, 8, 14, 5).getTime();
+  it("names the day as well as the time, today too", () => {
+    const today = messageTime(at, new Date(2026, 10, 8, 20, 0).getTime());
+    assert.ok(today.includes(","));
+    assert.equal(today, messageTime(at, new Date(2026, 10, 9, 9, 0).getTime()));
+  });
+  it("adds the year only from another year", () => {
+    assert.ok(!messageTime(at, new Date(2026, 11, 1).getTime()).includes("2026"));
+    assert.ok(messageTime(at, new Date(2027, 0, 2).getTime()).includes("2026"));
   });
 });
