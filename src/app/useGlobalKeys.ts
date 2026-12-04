@@ -1,33 +1,15 @@
 import { useEffect } from "react";
 import { showView, toggleFrontView } from "@/components/useSidePanel";
 import { zoomBy } from "@/domains/appearance/store";
-import { useBoardStore } from "@/domains/board/store";
 import { useIssuesStore } from "@/domains/issues/store";
-import { orderIds } from "@/domains/live/order";
-import { useLiveStore } from "@/domains/live/store";
-import { useSessionsStore } from "@/domains/sessions/store";
+import { nextAgentForYou } from "@/domains/live/useUnseen";
 import { isNextAgentKey, isOrchestratorKey, zoomKey } from "@/platform/shortcuts";
 import { landingNav, type NavId } from "./nav";
 import { openWorkspace } from "./openWorkspace";
 
 /**
- * The next agent that needs you, in list order, after the one open now —
- * wrapping round — or null when nothing does.
- */
-export function nextNeedingYou(): string | null {
-  const { info, manualOrder } = useLiveStore.getState();
-  const order = orderIds(Object.keys(info), (id) => info[id].openedAt, manualOrder);
-  const needs = order.filter((id) => info[id].light === "attention");
-  if (needs.length === 0) return null;
-  const current =
-    useBoardStore.getState().selectedIssueKey ?? useSessionsStore.getState().selectedAgentId;
-  const at = current ? order.indexOf(current) : -1;
-  return needs.find((id) => order.indexOf(id) > at && id !== current) ?? needs[0];
-}
-
-/**
- * App-wide shortcuts: ⌘J orchestrator, ⌘⇧N jump to the next agent needing you,
- * ⌘= / ⌘− / ⌘0 zoom (Interface size).
+ * App-wide shortcuts: ⌘J orchestrator, ⌘⇧N jump to the next agent needing you (or,
+ * with none, one that finished a turn you haven't seen), ⌘= / ⌘− / ⌘0 zoom.
  */
 export function useGlobalKeys(setNav: (nav: NavId) => void): void {
   useEffect(() => {
@@ -44,7 +26,7 @@ export function useGlobalKeys(setNav: (nav: NavId) => void): void {
         }
       } else if (isNextAgentKey(e)) {
         e.preventDefault();
-        const next = nextNeedingYou();
+        const next = nextAgentForYou();
         if (next) openWorkspace(next, setNav);
       } else {
         const zoom = zoomKey(e);

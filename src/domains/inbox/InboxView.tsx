@@ -9,6 +9,7 @@ import { type LiveEntry, useLiveEntries } from "@/domains/live/entries";
 import { ResetOrderButton } from "@/domains/live/ResetOrderButton";
 import { useLiveStore } from "@/domains/live/store";
 import { useRowDrag } from "@/domains/live/useRowDrag";
+import { unseenReadyNow, useUnseenReady } from "@/domains/live/useUnseen";
 import { useNow } from "@/hooks/useNow";
 import { InboxDetail } from "./InboxDetail";
 import { InboxRow } from "./InboxRow";
@@ -28,6 +29,16 @@ const EMPTY: Record<Tab, string> = {
   all: "No agents running. Start one from the board, Sessions or a schedule.",
 };
 
+/**
+ * The tab to open on: Needs you while anything does, else Ready while some agent
+ * finished a turn you haven't seen (where the rail's dot points), else Needs you.
+ */
+function firstTab(): Tab {
+  const info = useLiveStore.getState().info;
+  if (Object.values(info).some((i) => i.light === "attention")) return "needs";
+  return unseenReadyNow().length > 0 ? "ready" : "needs";
+}
+
 interface InboxViewProps {
   onOpen: (workspaceId: string) => void;
 }
@@ -37,7 +48,8 @@ interface InboxViewProps {
 // answer it without leaving the list.
 export function InboxView({ onOpen }: InboxViewProps) {
   const entries = useLiveEntries();
-  const [tab, setTab] = useState<Tab>("needs");
+  const [tab, setTab] = useState<Tab>(firstTab);
+  const unseen = useUnseenReady();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const nudge = useLiveStore((s) => s.nudge);
   const now = useNow(30_000) * 1000;
@@ -116,6 +128,7 @@ export function InboxView({ onOpen }: InboxViewProps) {
               entry={e}
               now={now}
               selected={e.id === selected?.id}
+              unseen={unseen.includes(e.id)}
               dropAbove={drag.dropAbove(e.id)}
               isDragging={drag.dragging === e.id}
               dragProps={drag.rowProps(e.id)}

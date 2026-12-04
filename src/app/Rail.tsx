@@ -6,6 +6,7 @@ import { Buddy } from "@/domains/buddy/Buddy";
 import { useBuddyStore } from "@/domains/buddy/store";
 import { useCheatSheet } from "@/domains/cheatSheet/store";
 import { useIssuesStore } from "@/domains/issues/store";
+import { useUnseenReady } from "@/domains/live/useUnseen";
 import { useScheduledNeedsYou } from "@/domains/schedules/hooks/useScheduledNeedsYou";
 import { RailRecents } from "@/domains/sessions/RailRecents";
 import { BOARD_GROUP, groupedRailItems, type RailItem } from "@/domains/sidebar/boardGroup";
@@ -21,7 +22,7 @@ interface RailProps {
   waitingCount: number;
 }
 
-/** Each page's tooltip (the inbox's also says how many need you). */
+/** Each page's tooltip (the inbox's also says how many need you, or finished). */
 const TITLES: Record<NavId, string> = {
   inbox: "Inbox",
   board: "Board",
@@ -63,6 +64,30 @@ function RailButton({ id, active, onNav, title, label, badge, style }: RailButto
   );
 }
 
+/**
+ * The Inbox button's mark: the amber count while agents need you; else, while some
+ * finished a turn you haven't seen (what the turn-end chime was about), a quiet dot,
+ * as "new since you looked" is never amber or a count.
+ */
+function inboxMark(needs: number, unseen: number) {
+  if (needs > 0) {
+    return {
+      title: `Inbox — ${needs} need you`,
+      label: `Inbox, ${needs} need you`,
+      badge: <span className="badge count">{needs}</span>,
+    };
+  }
+  if (unseen > 0) {
+    const what = `${unseen} finished since you looked`;
+    return {
+      title: `Inbox — ${what}`,
+      label: `Inbox, ${what}`,
+      badge: <span className="badge unseen" />,
+    };
+  }
+  return { title: "Inbox", label: "Inbox", badge: null };
+}
+
 export function Rail({ nav, onNav, waitingCount }: RailProps) {
   // Prefer the Jira identity for the rail avatar; fall back to any provider, or none.
   const user = useIssuesStore((s) => s.users.jira ?? s.users.pylon ?? null);
@@ -74,6 +99,7 @@ export function Rail({ nav, onNav, waitingCount }: RailProps) {
   const recentsDelay = useSidebarStore((s) => s.recentsDelay);
   const groupBoards = useSidebarStore((s) => s.groupBoards);
   const scheduledNeedsYou = useScheduledNeedsYou();
+  const unseen = useUnseenReady();
   const buddyOn = useBuddyStore((s) => s.enabled);
   const showCheatSheet = useCheatSheet((s) => s.show);
   const cheatTitle = useTitleWithHint("Keyboard shortcuts", "cheatSheet");
@@ -84,16 +110,16 @@ export function Rail({ nav, onNav, waitingCount }: RailProps) {
     if (id === BOARD_GROUP) return <RailBoards key={id} nav={nav} onNav={onNav} />;
     const active = nav === id;
     if (id === "inbox") {
-      const n = waitingCount;
+      const { title, label, badge } = inboxMark(waitingCount, unseen.length);
       return (
         <RailButton
           key={id}
           id={id}
           active={active}
           onNav={onNav}
-          title={n > 0 ? `Inbox — ${n} need you` : "Inbox"}
-          label={n > 0 ? `Inbox, ${n} need you` : "Inbox"}
-          badge={n > 0 && <span className="badge count">{n}</span>}
+          title={title}
+          label={label}
+          badge={badge}
         />
       );
     }

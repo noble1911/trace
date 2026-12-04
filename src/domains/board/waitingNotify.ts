@@ -6,6 +6,7 @@ import { useSessionsStore } from "@/domains/sessions/store";
 import type { AgentTurn } from "@/ipc/events";
 import { forgetNotificationTarget, notify } from "@/ipc/notify";
 import { playNotifySound } from "@/ipc/sound";
+import { alertToast, forgetAlertToast } from "./alertToast";
 import { useBoardStore } from "./store";
 
 /**
@@ -78,6 +79,7 @@ export function armWaitingNotify(workspaceId: string): void {
  * runs for prompts nobody typed (an agent's own scheduled wake-up, say).
  */
 export function askIsOver(workspaceId: string): void {
+  forgetAlertToast(workspaceId);
   askingForHuman.delete(workspaceId);
   clearAsk(workspaceId);
   forgetNotificationTarget(workspaceId);
@@ -127,6 +129,7 @@ export function settleBackground(workspaceId: string): void {
 
 /** Forget a workspace entirely (agent stopped or exited): arming + timers. */
 export function cancelWaitingWatch(workspaceId: string): void {
+  forgetAlertToast(workspaceId);
   armed.delete(workspaceId);
   backgroundPending.delete(workspaceId);
   askingForHuman.delete(workspaceId);
@@ -238,7 +241,7 @@ function maybeNotifyWaiting(workspaceId: string) {
 /**
  * Ping the user about `workspaceId` — unless they're already watching it. The
  * notification and the sound are separate switches for the same moment, so
- * either can be on alone.
+ * either can be on alone; either way a toast in trace names the agent.
  */
 function alertUnlessWatching(
   workspaceId: string,
@@ -256,10 +259,12 @@ function alertUnlessWatching(
     (selectedIssueKey === workspaceId || sessions.selectedAgentId === workspaceId);
   if (watching) return;
   playAlertSound();
-  if (!notifyOnWaiting()) return;
   // Resolves companion agents too ("Refactor auth · codex"), which otherwise
   // would have announced themselves as a bare workspace id.
   const title = workspaceTitle(sessions.sessions, workspaceId) ?? workspaceId;
+  // In trace too, so what the sound was about is on screen, not only in a banner.
+  alertToast(workspaceId, headline(title));
+  if (!notifyOnWaiting()) return;
   void notify(headline(title), body, workspaceId);
 }
 

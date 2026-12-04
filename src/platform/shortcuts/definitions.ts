@@ -16,7 +16,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   },
   {
     id: "nextAgent",
-    label: "Jump to the next agent needing you",
+    label: "Jump to the next agent needing you, or finished",
     group: "app",
     scope: "app",
     mac: ["Shift+Meta+n"],

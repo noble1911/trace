@@ -1,3 +1,8 @@
+/* Finished a turn you haven't looked at: weight, not colour (amber and a count mean
+   Needs you), as on the Sessions page's rows. */
+.ib-row.unseen .ib-title {
+  font-weight: 650;
+}
 /* The right-hand side of an inbox row: its age and actions. */
 .ib-side {
   display: flex;
