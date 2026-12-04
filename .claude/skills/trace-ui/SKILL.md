@@ -155,7 +155,9 @@ review) is `<StatusPill>` — a different thing; don't mix them.
 (`--c-accent`) is the brand: focus rings, selection, drop indicators, epics, a toggle
 that's on. PR and CI state use outlined `.pr-pill` chips so a green check never reads
 as "agent ready". Diff `+`/`−` use `--state-ready` / `--c-danger`. "New since you
-looked" is **weight** (a bold title); **colour + count** is only for Needs you.
+looked" is **weight** (a bold title); **colour + count** is only for Needs you. Its one
+mark that isn't text is the Inbox's rail dot while nothing needs you: neutral `--fg-1`,
+no glow (`.badge.unseen`), where the amber count would be.
 
 ## 3. Layout: left navigates, right explains
 

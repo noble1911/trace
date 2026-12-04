@@ -258,6 +258,12 @@
   line-height: 15px;
   text-align: center;
 }
+/* Finished since you looked (the turn-end chime's agents), with nothing needing you:
+   a quiet dot, not amber and not a count (trace-ui §2). */
+.rail .nav-btn .badge.unseen {
+  background: var(--fg-1);
+  box-shadow: none;
+}
 .rail .me {
   width: 32px;
   height: 32px;

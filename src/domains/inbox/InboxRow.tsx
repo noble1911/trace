@@ -12,6 +12,8 @@ import { titleWithHint } from "@/platform/shortcuts/hintText";
 interface InboxRowProps {
   entry: LiveEntry;
   selected: boolean;
+  /** It finished a turn you haven't looked at: its title is bold (weight, not colour). */
+  unseen: boolean;
   now: number;
   /** Drop line above this row (a drag is hovering its upper half). */
   dropAbove: boolean;
@@ -33,7 +35,8 @@ interface InboxRowProps {
 // double-click) opens it; the cross (or E) takes it out of "Needs you". Those two
 // and the rest (`useAgentRowActions`) are behind its ⋯ and its right-click too.
 export function InboxRow(props: InboxRowProps) {
-  const { entry, selected, now, dropAbove, isDragging, dragProps, onSelect, onOpen } = props;
+  const { entry, selected, unseen, now, dropAbove, isDragging, dragProps, onSelect, onOpen } =
+    props;
   const { info } = entry;
   const ask = shownAsk(info);
   const reorder = `${useHint("inboxMoveUp")} / ${useHint("inboxMoveDown")}`;
@@ -72,8 +75,9 @@ export function InboxRow(props: InboxRowProps) {
       <div
         role="button"
         tabIndex={0}
-        className={`ib-row${selected ? " sel" : ""}${isDragging ? " dragging" : ""}${menu.at ? " menu-open" : ""}`}
+        className={`ib-row${selected ? " sel" : ""}${isDragging ? " dragging" : ""}${menu.at ? " menu-open" : ""}${unseen ? " unseen" : ""}`}
         aria-current={selected ? "true" : undefined}
+        aria-description={unseen ? "New since you looked" : undefined}
         onClick={onSelect}
         onDoubleClick={onOpen}
         onKeyDown={(e) => {

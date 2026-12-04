@@ -4,6 +4,7 @@ import { useIssuesStore } from "@/domains/issues/store";
 import { choicesFor, choose } from "@/domains/live/answer";
 import { orderIds } from "@/domains/live/order";
 import { useLiveStore } from "@/domains/live/store";
+import { nextAgentForYou } from "@/domains/live/useUnseen";
 import { workspaceTitle } from "@/domains/sessions/agentRoster";
 import { useSessionsStore } from "@/domains/sessions/store";
 import { pinnedPages } from "@/domains/sidebar/items";
@@ -13,7 +14,6 @@ import { hint } from "@/platform/shortcuts";
 import { isNavAvailable, NAV_LABELS, type NavId } from "./nav";
 import { openWorkspace } from "./openWorkspace";
 import { toast } from "./toast";
-import { nextNeedingYou } from "./useGlobalKeys";
 
 /** Something the palette can do, rather than find. */
 export interface Command {
@@ -89,16 +89,16 @@ export function buildCommands(query: string, setNav: (nav: NavId) => void): Comm
     }
   }
 
-  if (matches("next agent needing you")) {
+  if (matches("next agent needing you finished ready unseen")) {
     out.push({
       id: "next-needs",
       group: "action",
-      label: "Next agent needing you",
+      label: "Next agent needing you, or finished",
       kbd: hint("nextAgent"),
       run: () => {
-        const next = nextNeedingYou();
+        const next = nextAgentForYou();
         if (next) openWorkspace(next, setNav);
-        else toast.info("Nothing needs you right now");
+        else toast.info("Nothing needs you, and you've seen every finished turn");
       },
     });
   }
