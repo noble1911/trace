@@ -6,11 +6,20 @@ import type { ScratchSession } from "./types.ts";
 // `npm test` can load it. Every sort starts from the manual order, so ties keep
 // the user's arrangement and nothing reshuffles when an unrelated value changes.
 
-export type SortMode = "manual" | "status" | "creator" | "name" | "newest" | "oldest" | "active";
+export type SortMode =
+  | "manual"
+  | "status"
+  | "repo"
+  | "creator"
+  | "name"
+  | "newest"
+  | "oldest"
+  | "active";
 
 export const SORT_MODES: { id: SortMode; label: string }[] = [
   { id: "manual", label: "Manual" },
   { id: "status", label: "Status" },
+  { id: "repo", label: "Repository" },
   { id: "creator", label: "Started by" },
   { id: "name", label: "Name (A–Z)" },
   { id: "newest", label: "Newest" },
@@ -37,6 +46,8 @@ export interface SortContext {
   lights: Record<string, AgentLight>;
   /** Epoch ms of each session's newest activity, by session id. */
   lastActive: Record<string, number>;
+  /** Each session's repository by name (`repoName`), null in a plain folder, by session id. */
+  repos: Record<string, string | null>;
   /** The list's saved manual order, top first. */
   order: readonly string[];
 }
@@ -51,6 +62,14 @@ export interface Placed {
 const MAX_DEPTH = 2;
 
 const newestFirst = (a: ScratchSession, b: ScratchSession) => b.createdAt - a.createdAt;
+
+/** Repository order: A–Z by name, sessions with none (plain folders) last. */
+export function compareRepos(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+}
 
 /**
  * Stored order made valid against what's in the list: strings only, each id
@@ -137,6 +156,8 @@ export function sortSessions(
         (a, b) =>
           STATUS_RANK[ctx.lights[a.id] ?? "stopped"] - STATUS_RANK[ctx.lights[b.id] ?? "stopped"]
       );
+    case "repo":
+      return by((a, b) => compareRepos(ctx.repos[a.id] ?? null, ctx.repos[b.id] ?? null));
     case "creator":
       return byCreator(base);
     case "name":

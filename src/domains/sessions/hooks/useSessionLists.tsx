@@ -5,6 +5,7 @@ import { listKey, useSessionOrderStore } from "../orderStore";
 import { SessionList } from "../SessionList";
 import { SessionRow } from "../SessionRow";
 import { SortMenu } from "../SortMenu";
+import { repoName } from "../sessionRepo";
 import type { SortMode } from "../sortSessions";
 import { useSessionsStore } from "../store";
 import type { ScratchSession } from "../types";
@@ -42,6 +43,12 @@ export function useSessionLists(
     [inTab, live]
   );
 
+  // By name, as each row shows it: the backend's resolved repo once it's read.
+  const repos = useMemo(
+    () => Object.fromEntries(inTab.map((s) => [s.id, repoName(s, overview[s.id]?.repo)])),
+    [inTab, overview]
+  );
+
   /** File a session under `to`, and take it out of the old list's saved order. */
   const moveIn = (id: string, to: ListPlace) => {
     const session = useSessionsStore.getState().sessions.find((s) => s.id === id);
@@ -63,6 +70,7 @@ export function useSessionLists(
       items={items}
       lights={Object.fromEntries(items.map((s) => [s.id, lights[s.id]?.light ?? "stopped"]))}
       lastActive={lastActive}
+      repos={repos}
       onMoveIn={(id) => moveIn(id, place)}
       empty={empty}
       renderRow={(s, ordering) => (
@@ -71,6 +79,7 @@ export function useSessionLists(
           session={s}
           light={lights[s.id]?.light ?? "stopped"}
           lightDetail={lights[s.id]?.detail ?? ""}
+          repo={repos[s.id] ?? null}
           overview={overview[s.id]}
           diff={diffs[s.id]}
           ordering={ordering}

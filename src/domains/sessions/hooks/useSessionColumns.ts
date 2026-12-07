@@ -4,8 +4,9 @@ import { type RefObject, useEffect, useLayoutEffect } from "react";
 // grid (rows sit in sections), so content-sized tracks wouldn't line up from row
 // to row; instead the widest name, PR, diff and age on the page are measured and
 // set as CSS variables on the page body (`session-list.css`). The name column
-// then grows to its widest title before repo · branch gets what's left, and the
-// PR, diff and age columns are as wide as their content (none, when it's empty).
+// then grows to its widest title, the repository column is as wide as its widest
+// name, the branch gets what's left, and the PR, diff and age columns are as wide
+// as their content (none, when it's empty).
 
 /** Width of an element's content, whatever width its cell has been given. */
 function contentWidth(cell: Element | null): number {
@@ -29,6 +30,7 @@ function nameWidth(cell: HTMLElement | null): number {
 
 const COLUMNS = [
   ["--sr-name-w", (row: HTMLElement) => nameWidth(row.querySelector<HTMLElement>(".sr-name"))],
+  ["--sr-repo-w", (row: HTMLElement) => contentWidth(row.querySelector(".sr-repo"))],
   ["--sr-pr-w", (row: HTMLElement) => contentWidth(row.querySelector(".sr-pr"))],
   ["--sr-diff-w", (row: HTMLElement) => contentWidth(row.querySelector(".sr-diff"))],
   ["--sr-time-w", (row: HTMLElement) => contentWidth(row.querySelector(".sr-time"))],

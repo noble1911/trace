@@ -37,6 +37,8 @@ interface SessionRowProps {
   light: AgentLight;
   /** Per-agent breakdown for the light's tooltip. */
   lightDetail: string;
+  /** Its repository by name (`repoName`); null in a plain folder. */
+  repo: string | null;
   overview?: SessionOverview;
   diff?: SessionDiffStat;
   onOpen: () => void;
@@ -46,15 +48,15 @@ interface SessionRowProps {
   ordering: RowOrdering;
 }
 
-// One session as a list row: status dot, name, where it works, its PR, its
-// diff and age — the facts that decide which one to open, and nothing else.
+// One session as a list row: status dot, name, its repository, its branch, its
+// PR, its diff and age — the facts that decide which one to open, and nothing else.
 // Its actions are one list (`sessionRowMenu`): Rename and Archive in the bar that
 // shows on hover or focus, and all of them behind its ⋯ and its right-click. The
 // row drags up and down its list, into other sections, tabs and the bin. One an agent started says who, and links to it;
 // sorted by "Started by", it sits indented under its parent instead. Its title is
 // bold while it has a finished turn you haven't opened (`live/unreadStore`).
 export function SessionRow(props: SessionRowProps) {
-  const { session, light, lightDetail, overview, diff, onOpen, onArchive, onRename } = props;
+  const { session, light, lightDetail, repo, overview, diff, onOpen, onArchive, onRename } = props;
   const { depth, dropMark, onKeyDown } = props.ordering;
   const unread = useSessionUnread(session.id);
   const quiet = useGroupQuiet(agentWorkspaceIds(session));
@@ -65,9 +67,9 @@ export function SessionRow(props: SessionRowProps) {
   const companions = companionsOf(session);
   const branch = meaningfulBranch(session, overview?.branch ?? null);
   // A sandbox session has no checkout here to read: say which sandbox and repo.
-  const where = session.host
-    ? hostPlace(session.host)
-    : [overview ? basename(overview.repo) : null, branch].filter(Boolean).join(" · ");
+  const where = session.host ? hostPlace(session.host) : branch;
+  // Its repo is a column of its own; a plain folder session names its folder there, quieter.
+  const folder = !repo && session.folder ? basename(session.folder) : null;
   const pr = overview?.pr;
   const hasDiff = diff != null && (diff.add > 0 || diff.del > 0);
 
@@ -155,6 +157,12 @@ export function SessionRow(props: SessionRowProps) {
           {session.host && <HostChip host={session.host} />}
           {depth === 0 && <CreatorChip createdBy={createdBy} />}
         </div>
+        <span
+          className={`sr-repo${folder ? " folder" : ""}`}
+          title={folder ? (session.folder ?? undefined) : (overview?.repo ?? undefined)}
+        >
+          {repo ?? folder}
+        </span>
         <span
           className="sr-where"
           title={session.host ? hostId(session.host) : (overview?.branch ?? undefined)}

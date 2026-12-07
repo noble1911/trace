@@ -9,12 +9,14 @@
 .session-row {
   display: grid;
   /* Name first: it grows to the widest title on the page (measured, see
-     useSessionColumns) before repo · branch takes what's left (none, if
-     narrow); PR, diff and age are as wide as their widest content. Fallbacks
-     until the first measure. */
+     useSessionColumns); the repository is as wide as the widest repo name, so
+     it always shows; the branch takes what's left (none, if narrow); PR, diff
+     and age are as wide as their widest content. Fallbacks until the first
+     measure. */
   grid-template-columns:
     84px
     minmax(min(120px, var(--sr-name-w, 180px)), var(--sr-name-w, 2fr))
+    min(var(--sr-repo-w, 88px), 180px)
     minmax(0, 1fr)
     var(--sr-pr-w, 128px)
     var(--sr-diff-w, 104px)
@@ -55,6 +57,17 @@
 /* New since you looked: weight, not colour (amber and a count mean Needs you). */
 .session-row.unread .sr-title {
   font-weight: 650;
+}
+.sr-repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-ui);
+  color: var(--fg-1);
+}
+.sr-repo.folder {
+  color: var(--fg-3);
 }
 .sr-where {
   min-width: 0;
