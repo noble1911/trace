@@ -1,11 +1,13 @@
 // What the live-agent lists remember across launches: when each running agent
 // was opened (so opened order survives a restart that re-adopts its PTY), the
-// user's dragged order, and which sessions have news since the user last opened
-// them. Best-effort — blocked storage just forgets.
+// user's dragged order, which sessions have news since the user last opened them,
+// and which Ready agents were dismissed from the Inbox. Best-effort — blocked
+// storage just forgets.
 
 const OPENED_KEY = "trace.agentOpenedAt";
 const ORDER_KEY = "trace.agentOrder";
 const UNREAD_KEY = "trace.unreadSessions";
+const DISMISSED_KEY = "trace.readyDismissed";
 
 function read(key: string): unknown {
   try {
@@ -55,4 +57,17 @@ export function loadUnread(): string[] {
 
 export function saveUnread(ids: readonly string[]) {
   write(UNREAD_KEY, ids.length === 0 ? null : ids);
+}
+
+/** Ready agents dismissed from the Inbox: workspace id → the `since` of the light dismissed. */
+export function loadDismissed(): Record<string, number> {
+  const v = read(DISMISSED_KEY);
+  if (typeof v !== "object" || v === null) return {};
+  const out: Record<string, number> = {};
+  for (const [k, t] of Object.entries(v)) if (typeof t === "number") out[k] = t;
+  return out;
+}
+
+export function saveDismissed(map: Record<string, number>) {
+  write(DISMISSED_KEY, Object.keys(map).length === 0 ? null : map);
 }

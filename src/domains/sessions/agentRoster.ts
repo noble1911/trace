@@ -37,6 +37,18 @@ export function agentWorkspaceIds(session: ScratchSession): string[] {
 }
 
 /**
+ * Every workspace of the sessions in the recycle bin. Their agents are stopped, so
+ * none of them is live, whatever a late or missing exit event says.
+ */
+export function binnedWorkspaceIds(sessions: readonly ScratchSession[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of sessions) {
+    if (s.archivedAt) for (const id of agentWorkspaceIds(s)) out.add(id);
+  }
+  return out;
+}
+
+/**
  * A session's light across *all* its agents — a card whose codex companion is
  * waiting on you reads as "needs you" even if its claude agent is mid-turn.
  * `detail` breaks it down per agent when there's more than one (for a tooltip).

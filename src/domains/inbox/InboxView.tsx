@@ -3,29 +3,36 @@ import { toast } from "@/app/toast";
 import { FilterChip } from "@/components/FilterChip";
 import { pickChatOption } from "@/domains/agentChat/PendingPrompts";
 import { isChatAgent } from "@/domains/agentChat/transport";
-import { dismissAsk } from "@/domains/board/waitingNotify";
 import { choicesFor, choose } from "@/domains/live/answer";
+import { isDismissed } from "@/domains/live/dismissed";
 import { type LiveEntry, useLiveEntries } from "@/domains/live/entries";
 import { ResetOrderButton } from "@/domains/live/ResetOrderButton";
 import { useLiveStore } from "@/domains/live/store";
 import { useRowDrag } from "@/domains/live/useRowDrag";
 import { unseenReadyNow, useUnseenReady } from "@/domains/live/useUnseen";
 import { useNow } from "@/hooks/useNow";
+import { dismissFromInbox } from "./dismiss";
 import { InboxDetail } from "./InboxDetail";
 import { InboxRow } from "./InboxRow";
 import { useInboxKeys } from "./useInboxKeys";
 
 type Tab = "needs" | "ready" | "all";
 
-const TABS: { id: Tab; label: string; keep: (e: LiveEntry) => boolean }[] = [
+type Keep = (e: LiveEntry, dismissed: Record<string, number>) => boolean;
+
+const TABS: { id: Tab; label: string; keep: Keep }[] = [
   { id: "needs", label: "Needs you", keep: (e) => e.info.light === "attention" },
-  { id: "ready", label: "Ready", keep: (e) => e.info.light === "ready" },
+  {
+    id: "ready",
+    label: "Ready",
+    keep: (e, dismissed) => e.info.light === "ready" && !isDismissed(e.id, e.info, dismissed),
+  },
   { id: "all", label: "All live", keep: () => true },
 ];
 
 const EMPTY: Record<Tab, string> = {
   needs: "Nothing needs you right now.",
-  ready: "No agent is sitting finished at its prompt.",
+  ready: "No agent is sitting finished at its prompt, or you've dismissed them all.",
   all: "No agents running. Start one from the board, Sessions or a schedule.",
 };
 
@@ -52,10 +59,12 @@ export function InboxView({ onOpen }: InboxViewProps) {
   const unseen = useUnseenReady();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const nudge = useLiveStore((s) => s.nudge);
+  const dismissed = useLiveStore((s) => s.dismissed);
   const now = useNow(30_000) * 1000;
 
   const order = entries.map((e) => e.id);
-  const shown = entries.filter(TABS.find((t) => t.id === tab)?.keep ?? (() => true));
+  const keep = TABS.find((t) => t.id === tab)?.keep ?? (() => true);
+  const shown = entries.filter((e) => keep(e, dismissed));
   const shownIds = shown.map((e) => e.id);
   const drag = useRowDrag(order, shownIds);
   // Selection follows the list: a row that left this tab hands it to the first.
@@ -78,7 +87,7 @@ export function InboxView({ onOpen }: InboxViewProps) {
     move: step,
     nudge: (by) => selected && nudge(order, selected.id, by),
     open: () => selected && onOpen(selected.id),
-    dismiss: () => selected && dismissAsk(selected.id),
+    dismiss: () => selected && dismissFromInbox([selected.id]),
     answer: (i) => {
       // Only for a row the user picked: the fallback selection can shift to a
       // different agent when a row leaves the tab, and an answer must not.
@@ -95,7 +104,7 @@ export function InboxView({ onOpen }: InboxViewProps) {
     },
   });
 
-  const count = (t: (typeof TABS)[number]) => entries.filter(t.keep).length;
+  const count = (t: (typeof TABS)[number]) => entries.filter((e) => t.keep(e, dismissed)).length;
 
   return (
     <div className="inbox">
@@ -117,7 +126,19 @@ export function InboxView({ onOpen }: InboxViewProps) {
               {t.label}
             </FilterChip>
           ))}
-          <ResetOrderButton />
+          <span className="ib-filters-end">
+            {tab === "ready" && shown.length > 0 && (
+              <button
+                type="button"
+                className="btn sm ghost"
+                title="Takes every agent here out of Ready until it next finishes a turn"
+                onClick={() => dismissFromInbox(shownIds)}
+              >
+                Dismiss all
+              </button>
+            )}
+            <ResetOrderButton />
+          </span>
         </div>
         <div className="ib-order">In the order you opened them · drag to reorder</div>
         <div className="ib-rows">
@@ -134,7 +155,7 @@ export function InboxView({ onOpen }: InboxViewProps) {
               dragProps={drag.rowProps(e.id)}
               onSelect={() => setSelectedId(e.id)}
               onOpen={() => onOpen(e.id)}
-              onDismiss={() => dismissAsk(e.id)}
+              onDismiss={() => dismissFromInbox([e.id])}
             />
           ))}
           {drag.dropAtEnd() && <div className="ib-drop" aria-hidden="true" />}
@@ -146,7 +167,7 @@ export function InboxView({ onOpen }: InboxViewProps) {
           entry={selected}
           now={now}
           onOpen={() => onOpen(selected.id)}
-          onDismiss={() => dismissAsk(selected.id)}
+          onDismiss={() => dismissFromInbox([selected.id])}
           onSentNext={nextNeedingYou}
         />
       ) : (

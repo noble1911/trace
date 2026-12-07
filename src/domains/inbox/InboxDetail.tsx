@@ -6,8 +6,10 @@ import { useJournal } from "@/domains/agentChat/store";
 import { useIsChatAgent } from "@/domains/agentChat/transport";
 import { isWaitingOnYou } from "@/domains/agentChat/waiting";
 import { choicesFor } from "@/domains/live/answer";
+import { isDismissed } from "@/domains/live/dismissed";
 import type { LiveEntry } from "@/domains/live/entries";
 import { ageLabel, shownAsk } from "@/domains/live/light";
+import { useLiveStore } from "@/domains/live/store";
 import { useSessionsOverview } from "@/domains/sessions/hooks/useSessionsOverview";
 import { type DiffSummary, gitDiffSummary } from "@/ipc/diff";
 import { basename } from "@/platform/paths";
@@ -50,6 +52,10 @@ interface InboxDetailProps {
 export function InboxDetail({ entry, now, onOpen, onDismiss, onSentNext }: InboxDetailProps) {
   const { info } = entry;
   const ask = shownAsk(info);
+  // A Ready agent can be dismissed too, unless it already is (All live shows it still).
+  const readyShown = useLiveStore(
+    (s) => info.light === "ready" && !isDismissed(entry.id, info, s.dismissed)
+  );
   const dismissTitle = useTitleWithHint("Dismiss", "inboxDismiss");
   const dismissKeys = useAriaKeys("inboxDismiss");
   const openTitle = useTitleWithHint(`Open ${OPEN_WHAT[entry.source]}`, "inboxOpen");
@@ -86,12 +92,16 @@ export function InboxDetail({ entry, now, onOpen, onDismiss, onSentNext }: Inbox
             </button>
           </h2>
         </div>
-        {ask && (
+        {(ask || readyShown) && (
           <button
             type="button"
             className="btn"
             onClick={onDismiss}
-            title={`${dismissTitle}: takes it out of Needs you. This doesn't answer the agent.`}
+            title={
+              ask
+                ? `${dismissTitle}: takes it out of Needs you. This doesn't answer the agent.`
+                : `${dismissTitle}: takes it out of Ready until it next finishes a turn.`
+            }
             aria-keyshortcuts={dismissKeys}
           >
             Dismiss <KeyHint id="inboxDismiss" />

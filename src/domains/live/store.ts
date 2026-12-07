@@ -1,6 +1,7 @@
 import { create } from "zustand";
+import { withDismissed } from "./dismissed";
 import { moveId, nudgeId } from "./order";
-import { loadManualOrder, saveManualOrder } from "./prefs";
+import { loadDismissed, loadManualOrder, saveDismissed, saveManualOrder } from "./prefs";
 import type { AgentLight, LiveInfo } from "./types";
 
 // Live state for every running agent (not shells), keyed by workspace id. The
@@ -12,6 +13,10 @@ interface LiveStore {
   info: Record<string, LiveInfo>;
   /** The user's dragged order; `null` = opened order. */
   manualOrder: string[] | null;
+  /** Ready agents dismissed from the Inbox, by the `since` of that Ready (`dismissed.ts`). */
+  dismissed: Record<string, number>;
+  /** Take these Ready agents out of the Inbox's Ready tab until their next turn. */
+  dismissReady: (ids: readonly string[]) => void;
   /** Replace the whole map — `sync.ts` only. */
   replace: (info: Record<string, LiveInfo>) => void;
   /** Patch one agent's entry — `sync.ts` only. */
@@ -32,6 +37,14 @@ const sameOrder = (a: string[], b: string[]) =>
 export const useLiveStore = create<LiveStore>((set) => ({
   info: {},
   manualOrder: loadManualOrder(),
+  dismissed: loadDismissed(),
+  dismissReady(ids) {
+    set((s) => {
+      const dismissed = withDismissed(s.dismissed, ids, s.info);
+      saveDismissed(dismissed);
+      return { dismissed };
+    });
+  },
   replace(info) {
     set({ info });
   },
