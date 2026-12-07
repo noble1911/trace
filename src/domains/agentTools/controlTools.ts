@@ -149,11 +149,8 @@ async function remove(target: ControlTarget, caller: string): Promise<string> {
     return `${target.key} is a ticket, so it isn't removed: stop_session stops its agent, and the ticket stays on its board.`;
   }
   const { session, label } = target;
+  // Archiving stops its agents and marks them stopped here too (the store's `archive`).
   await useSessionsStore.getState().archive(session.id);
-  const board = useBoardStore.getState();
-  for (const id of [session.id, ...(session.agents ?? []).map((a) => a.id)]) {
-    board.setAgentRunning(id, false);
-  }
   activity.log({
     kind: "session-archived",
     actor: "agent",

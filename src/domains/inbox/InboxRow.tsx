@@ -32,7 +32,7 @@ interface InboxRowProps {
 
 // One agent in the inbox list: its light and ask, title, last words, and how
 // long it's been like this. A drag handle reorders; the arrow (or ⏎, or a
-// double-click) opens it; the cross (or E) takes it out of "Needs you". Those two
+// double-click) opens it; the cross (or E) takes it out of Needs you or Ready. Those two
 // and the rest (`useAgentRowActions`) are behind its ⋯ and its right-click too.
 export function InboxRow(props: InboxRowProps) {
   const { entry, selected, unseen, now, dropAbove, isDragging, dragProps, onSelect, onOpen } =
@@ -43,7 +43,7 @@ export function InboxRow(props: InboxRowProps) {
   const lead: RowAction[] = [];
   const dismissHint = useHint("inboxDismiss");
   const openHint = useHint("inboxOpen");
-  if (info.light === "attention") {
+  if (info.light === "attention" || info.light === "ready") {
     lead.push({
       id: "dismiss",
       label: "Dismiss",
@@ -51,7 +51,10 @@ export function InboxRow(props: InboxRowProps) {
       inBar: true,
       shortcut: "inboxDismiss",
       hint: dismissHint,
-      title: "Takes it out of Needs you. This doesn't answer the agent.",
+      title:
+        info.light === "attention"
+          ? "Takes it out of Needs you. This doesn't answer the agent."
+          : "Takes it out of Ready until it next finishes a turn.",
       onSelect: props.onDismiss,
     });
   }

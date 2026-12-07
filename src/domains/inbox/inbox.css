@@ -42,6 +42,12 @@
   gap: 6px;
   padding: 0 6px 8px;
 }
+.ib-filters-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
 .ib-order {
   padding: 0 6px 8px;
   font-size: var(--text-meta);

@@ -17,6 +17,7 @@ import {
   setSessionGroup,
   unarchiveSession,
 } from "@/ipc/session";
+import { agentWorkspaceIds } from "./agentRoster";
 import type { ScratchSession, SessionGroups, SessionHostId } from "./types";
 
 // Metadata + selection only. Live runtime state (running set, output buffers) is
@@ -104,7 +105,15 @@ function pushRecent(prev: string[], id: string): string[] {
   return [id, ...prev.filter((x) => x !== id)].slice(0, RECENT_CAP);
 }
 
-export const useSessionsStore = create<SessionsStore>((set) => ({
+/** A session's agents and shell are gone: mark them stopped in the renderer too. */
+function forgetRunning(session: ScratchSession) {
+  const board = useBoardStore.getState();
+  for (const id of [...agentWorkspaceIds(session), `term:${session.id}`]) {
+    if (board.runningAgents.has(id)) board.setAgentRunning(id, false);
+  }
+}
+
+export const useSessionsStore = create<SessionsStore>((set, get) => ({
   sessions: [],
   groups: { tabs: [], sections: [] },
   selectedId: null,
@@ -148,6 +157,10 @@ export const useSessionsStore = create<SessionsStore>((set) => ({
   },
   async archive(id) {
     await archiveSession(id);
+    // Its agents are stopped backend-side; say so here now, not when (or if) their
+    // exits arrive, so a binned session never lingers in the Inbox or alerts.
+    const session = get().sessions.find((x) => x.id === id);
+    if (session) forgetRunning(session);
     set((s) => ({
       sessions: patch(s.sessions, id, Math.floor(Date.now() / 1000)),
       selectedId: s.selectedId === id ? null : s.selectedId,

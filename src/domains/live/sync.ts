@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { useBoardStore } from "@/domains/board/store";
+import { binnedWorkspaceIds } from "@/domains/sessions/agentRoster";
+import { useSessionsStore } from "@/domains/sessions/store";
 import type { AgentAsk, AgentTurn } from "@/ipc/events";
 import { askFrom, askFromTool } from "./ask";
 import { lightOf } from "./light";
@@ -45,9 +47,11 @@ function recompute(board: BoardSignals) {
   const live = useLiveStore.getState();
   const now = Date.now();
   const next: Record<string, LiveInfo> = {};
+  // A session in the recycle bin has no live agents: not in the Inbox, Fleet or alerts.
+  const binned = binnedWorkspaceIds(useSessionsStore.getState().sessions);
   let changed = false;
   for (const id of board.runningAgents) {
-    if (!isAgent(id)) continue;
+    if (!isAgent(id) || binned.has(id)) continue;
     const prev = live.info[id];
     const ask = prev?.ask ?? null;
     const light = lightOf({
@@ -169,6 +173,14 @@ export function useLiveSync(): void {
       recompute(s);
     });
   }, []);
+  // Archiving or restoring a session changes which agents count as live.
+  useEffect(
+    () =>
+      useSessionsStore.subscribe((s, prev) => {
+        if (s.sessions !== prev.sessions) recompute(useBoardStore.getState());
+      }),
+    []
+  );
 }
 
 // A hot update would leave subscribers on a stale copy of this state, so reload instead.
