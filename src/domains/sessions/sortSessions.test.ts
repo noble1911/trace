@@ -32,6 +32,7 @@ const byAgent = (parent: string): CreatedBy => ({
 const ctx = (over: Partial<SortContext> = {}): SortContext => ({
   lights: {},
   lastActive: {},
+  repos: {},
   order: [],
   ...over,
 });
@@ -86,6 +87,13 @@ describe("sorts", () => {
     const lights = { a: "ready", b: "attention", c: "ready" } as const;
     const rows = sortSessions(items, "status", ctx({ lights, order: ["c", "a", "b"] }));
     assert.deepEqual(ids(rows), ["b", "c", "a"]);
+  });
+
+  it("by repository: A–Z, plain folders last; ties keep manual order", () => {
+    const list = [...items, s("d", 4)];
+    const repos = { a: "trace", b: null, c: "Infra", d: "trace" };
+    const rows = sortSessions(list, "repo", ctx({ repos, order: ["d", "c", "b", "a"] }));
+    assert.deepEqual(ids(rows), ["c", "d", "a", "b"]);
   });
 
   it("by name, newest, oldest and last active", () => {

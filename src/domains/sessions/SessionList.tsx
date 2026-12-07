@@ -1,5 +1,6 @@
 import {
   type DragEvent,
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -30,12 +31,24 @@ export interface RowOrdering {
   onKeyDown: (e: KeyboardEvent) => void;
 }
 
+/**
+ * Whether row `i` starts a repository's run: sorted by Repository, each one gets a
+ * header. From the rows on screen, so a held order never strands one mid-group.
+ */
+function repoStarts(rows: Placed[], i: number, repos: Record<string, string | null>): boolean {
+  if (i === 0) return true;
+  const repo = (p: Placed) => repos[p.session.id] ?? null;
+  return repo(rows[i]) !== repo(rows[i - 1]);
+}
+
 interface SessionListProps {
   /** `orderStore` key for this list (a section, or a tab's unsectioned area). */
   listKey: string;
   items: ScratchSession[];
   lights: Record<string, AgentLight>;
   lastActive: Record<string, number>;
+  /** Each session's repository by name (`repoName`), for Sort by Repository. */
+  repos: Record<string, string | null>;
   /** File a session dragged in from another list here. */
   onMoveIn: (sessionId: string) => void;
   renderRow: (session: ScratchSession, ordering: RowOrdering) => ReactNode;
@@ -50,7 +63,7 @@ interface SessionListProps {
 // row in it has focus, or a row is being dragged, so rows don't move from
 // under you; it catches up when you leave.
 export function SessionList(props: SessionListProps) {
-  const { listKey, items, lights, lastActive, onMoveIn, renderRow, empty } = props;
+  const { listKey, items, lights, lastActive, repos, onMoveIn, renderRow, empty } = props;
   const prefs = useListPrefs(listKey);
   const save = useSessionOrderStore((s) => s.save);
   const dragging = useRowDragging();
@@ -64,7 +77,8 @@ export function SessionList(props: SessionListProps) {
     if (!dragging) setDropBefore(undefined);
   }, [dragging]);
 
-  const placed = sortSessions(items, prefs.sort, { lights, lastActive, order: prefs.order });
+  const ctx = { lights, lastActive, repos, order: prefs.order };
+  const placed = sortSessions(items, prefs.sort, ctx);
   const byId = new Map<string, Placed>(placed.map((p) => [p.session.id, p]));
   const hold = prefs.sort !== "manual" && (hover || focusIn || dragging);
   const fresh = placed.map((p) => p.session.id);
@@ -157,13 +171,18 @@ export function SessionList(props: SessionListProps) {
     >
       {rows.length === 0 && dropBefore === undefined ? empty : null}
       {rows.length === 0 && dropBefore !== undefined && <div className="sl-drop-empty" />}
-      {rows.map((p, i) =>
-        renderRow(p.session, {
-          depth: p.depth,
-          dropMark: markFor(p.session.id, i),
-          onKeyDown: rowKeyDown(p.session.id),
-        })
-      )}
+      {rows.map((p, i) => (
+        <Fragment key={p.session.id}>
+          {prefs.sort === "repo" && repoStarts(rows, i, repos) && (
+            <div className="sl-group">{repos[p.session.id] ?? "No repository"}</div>
+          )}
+          {renderRow(p.session, {
+            depth: p.depth,
+            dropMark: markFor(p.session.id, i),
+            onKeyDown: rowKeyDown(p.session.id),
+          })}
+        </Fragment>
+      ))}
     </div>
   );
 }

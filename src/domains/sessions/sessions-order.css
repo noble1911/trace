@@ -170,3 +170,15 @@ button.creator-chip:focus-visible {
 .session-row.dragging {
   opacity: 0.45;
 }
+
+/* Sorted by Repository: each repo's run of rows under its name, quieter than a
+   section's label. */
+.sl-group {
+  padding: 10px 10px 4px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.sl-group:first-child {
+  padding-top: 2px;
+}
