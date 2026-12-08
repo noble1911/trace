@@ -172,3 +172,25 @@ export function notifySoundPath(): string {
 export function setNotifySoundPath(path: string) {
   write(NOTIFY_SOUND_KEY, path.trim());
 }
+
+const CHAT_SLEEP_KEY = "trace.chatSleepMinutes";
+
+/** The choices Settings offers for putting idle chat agents to sleep; 0 is never. */
+export const CHAT_SLEEP_CHOICES = [0, 10, 30, 60] as const;
+
+/**
+ * Minutes a chat agent sits Ready before its process is ended to give back its
+ * memory (`agentChat/sleep.ts`); 0 never. Default 30: long enough that an agent
+ * you're talking to never sleeps, short enough that a day's idle agents don't
+ * hold gigabytes. It wakes with the next message, so asleep is still Ready.
+ */
+export function chatSleepMinutes(): number {
+  const raw = read(CHAT_SLEEP_KEY);
+  const n = raw === "" ? 30 : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 30;
+}
+
+export function setChatSleepMinutes(minutes: number) {
+  // The default is stored as nothing, so a later default change reaches it.
+  write(CHAT_SLEEP_KEY, minutes === 30 ? "" : String(minutes));
+}

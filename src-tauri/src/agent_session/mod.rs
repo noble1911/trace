@@ -29,6 +29,7 @@ pub mod registry;
 pub mod runtime;
 pub mod settle;
 mod sink;
+pub mod sleep;
 pub mod store;
 pub mod subagent;
 pub mod transport;

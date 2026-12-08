@@ -185,7 +185,14 @@ pub fn pick(
     // Trace's mode is launch-time: its ask rule rides in `--settings`, so switching
     // into it live would bypass Claude's checks with nothing to bring the calls back.
     let needs_restart = change.permission_mode.as_deref() == Some(crate::permissions::TRACE_MODE);
-    if !agents.is_running(workspace_id) || needs_restart || (pinned && change.model.is_some()) {
+    if pinned && change.model.is_some() {
+        return Ok((next, false));
+    }
+    // One asleep starts with the saved options when it wakes: it takes every pick.
+    if agents.is_asleep(workspace_id) {
+        return Ok((next, true));
+    }
+    if !agents.is_running(workspace_id) || needs_restart {
         return Ok((next, false));
     }
     let live = agents

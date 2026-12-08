@@ -221,6 +221,7 @@ pub fn run() {
             commands::agent_chat::chat_agent_brands,
             commands::agent_chat::set_agent_transport,
             commands::agent_chat::send_chat_message,
+            commands::agent_chat::hibernate_chat_agent,
             commands::agent_chat::save_chat_attachment,
             commands::agent_chat::attachment_preview,
             commands::composer::existing_attachments,

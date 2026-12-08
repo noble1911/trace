@@ -39,6 +39,15 @@ export function sendChatMessage(workspaceId: string, message: UserMessage): Prom
 }
 
 /**
+ * Put a workspace's idle chat agent to sleep: its process ends, and the next
+ * message starts it again on the same conversation. False when it isn't a local
+ * chat agent that's running, idle, and has nothing in the background.
+ */
+export function hibernateChatAgent(workspaceId: string): Promise<boolean> {
+  return invoke("hibernate_chat_agent", { workspaceId });
+}
+
+/**
  * Save a file pasted or dropped into the composer (it has bytes but no path) and
  * return the path to attach. The bytes go as the raw request body, not JSON.
  */

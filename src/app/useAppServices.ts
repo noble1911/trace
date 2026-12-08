@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useActivityFeed } from "@/domains/activity/hooks/useActivityFeed";
+import { useChatSleep } from "@/domains/agentChat/sleep";
 import { useBoardAutoRefresh } from "@/domains/board/hooks/useBoardAutoRefresh";
 import { useIssuesStore } from "@/domains/issues/store";
 import { attentionCount, useLiveStore } from "@/domains/live/store";
@@ -32,6 +33,8 @@ export function useAppServices(nav: NavId, setNav: (nav: NavId) => void): number
   useScheduleEvents();
   useWorktreeSetupToasts();
   useActivityFeed();
+  // Idle chat agents give back their memory; the next message wakes them.
+  useChatSleep();
 
   useAppEvents();
 

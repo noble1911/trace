@@ -253,6 +253,23 @@ a row in the conversation (`translate/control.rs`).
 These are Claude Code's own logins, not trace's Integrations → MCP servers (`mcp_auth/`), which
 sign trace itself in for sandboxes.
 
+## Sleeping when idle
+
+A chat agent is a whole `claude` process (~180 MB) that waits between turns. One left
+Ready longer than Settings → Agents' "Put idle chat agents to sleep" (default 30
+minutes; `agentChat/sleep.ts` sweeps once a minute) is put to sleep
+(`agent_session/sleep.rs`): its process ends, but its registry slot stays, *dormant*,
+holding what it was launched with (its ledger entry). It still counts as running
+everywhere — Ready on the board, Fleet and Inbox, refused a second process — except
+the process list and the keep-awake count. Its "always allow" answers are kept.
+
+The next `send` or control request wakes it: `runtime::start` again with no prompt,
+which `--resume`s the conversation, then the message goes through. Stopping a dormant
+agent reports its exit, as its process would have; quitting leaves its ledger entry,
+so the next launch offers it back. The backend refuses to put an agent to sleep while
+it's at work or has anything in the background (a shell or monitor would die with it),
+and only local agents sleep: a sandbox's isn't trace's memory.
+
 ## The Codex adapter, as built
 
 `agent_session::codex`, built against codex-cli 0.147.0 (`codex app-server generate-ts

@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::journal::{JournalBody, JournalRow};
+use super::registry::Ended;
 use super::{store, JournalSink, SessionInfo};
 use crate::state::AppState;
 
@@ -93,22 +94,10 @@ impl JournalSink for Sink {
     fn exited(&self, _reason: Option<String>) {
         // The reason is already a status row; the registry just lets go.
         let state = self.app.state::<AppState>();
-        if !state.chat_agents.ended(&self.workspace_id, self.instance) {
-            return;
+        // One put to sleep stays the workspace's, dormant: nothing to report.
+        if state.chat_agents.ended(&self.workspace_id, self.instance) == Ended::Gone {
+            super::sleep::report_exit(&self.app, &self.workspace_id);
         }
-        // As a terminal agent's exit does (`claude::pty`).
-        crate::interrupted::record_exit(&self.app, &self.workspace_id);
-        let _ = self.app.emit(
-            "agent-run-state",
-            serde_json::json!({ "workspaceId": self.workspace_id, "running": false }),
-        );
-        crate::activity::record_agent(
-            &self.app,
-            &self.workspace_id,
-            crate::activity::ActivityKind::AgentExit,
-            "session ended",
-            serde_json::Value::Null,
-        );
     }
 }
 
