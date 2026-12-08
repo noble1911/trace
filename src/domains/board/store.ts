@@ -22,7 +22,8 @@ import {
 } from "./filterPrefs";
 import { rememberIssues } from "./issueBoards";
 import { boardLoads } from "./loadGuard";
-import { appendChunk, type OutputChunk } from "./outputBuffer";
+import { dropQueuedOutput } from "./outputBatch";
+import { type OutputChunk, withOutput } from "./outputBuffer";
 import type { TypeSelection } from "./typeSelection";
 import { armWaitingNotify, cancelWaitingWatch, watchForQuiet } from "./waitingNotify";
 
@@ -112,7 +113,8 @@ interface BoardStore {
   repoPickFor: string | null;
   closeRepoPick: () => void;
   setAgentRunning: (key: string, running: boolean) => void;
-  appendOutput: (workspaceId: string, data: string, seq: number) => void;
+  /** Several workspaces' chunks in one update (`outputBatch.ts`). */
+  appendOutputBatch: (batch: ReadonlyMap<string, readonly { seq: number; data: string }[]>) => void;
   clearOutput: (workspaceId: string) => void;
   /** Re-fetch PRs for one issue (after raise / merge). */
   refreshIssuePrs: (issueKey: string, issueId: string) => Promise<void>;
@@ -332,24 +334,13 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
       return { runningAgents: next, agentActivity, ackedWaiting };
     });
   },
-  appendOutput(workspaceId, data, seq) {
-    set((s) => {
-      const prev = s.outputBuffers[workspaceId] ?? [];
-      const out: Partial<BoardStore> = {
-        outputBuffers: { ...s.outputBuffers, [workspaceId]: appendChunk(prev, seq, data) },
-      };
-      // Output means the agent is generating — mark it working; `watchForQuiet`
-      // decides when the turn is over. Note that output deliberately does NOT
-      // clear `ackedWaiting` or arm a notification: a repainting idle TUI emits
-      // bytes too, and only the user starting a new turn is real news.
-      if (s.agentActivity[workspaceId] !== "working") {
-        out.agentActivity = { ...s.agentActivity, [workspaceId]: "working" };
-      }
-      return out;
-    });
-    watchForQuiet(workspaceId);
+  appendOutputBatch(batch) {
+    set((s) => withOutput(s.outputBuffers, s.agentActivity, batch));
+    for (const workspaceId of batch.keys()) watchForQuiet(workspaceId);
   },
   clearOutput(workspaceId) {
+    // Bytes from the run before mustn't land in the cleared buffer.
+    dropQueuedOutput(workspaceId);
     set((s) => {
       const next = { ...s.outputBuffers };
       delete next[workspaceId];

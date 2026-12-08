@@ -32,6 +32,8 @@ interface AgentChatState {
   /** A queued send failed; hold the queue until the agent is heard from again. */
   paused: Record<string, boolean>;
   applyRows: (workspaceId: string, rows: readonly JournalRow[]) => void;
+  /** Several workspaces' rows in one update (`journalBatch.ts`). */
+  applyBatch: (batch: ReadonlyMap<string, readonly JournalRow[]>) => void;
   /** Replace the journal: the backend renumbered it (terminal turns added to it). */
   resetRows: (workspaceId: string, rows: readonly JournalRow[]) => void;
   setInfo: (workspaceId: string, info: SessionInfo) => void;
@@ -61,17 +63,25 @@ export const useAgentChatStore = create<AgentChatState>((set) => ({
   sending: {},
   paused: {},
   applyRows: (workspaceId, rows) =>
+    useAgentChatStore.getState().applyBatch(new Map([[workspaceId, rows]])),
+  applyBatch: (batch) =>
     set((s) => {
-      const current = s.journals[workspaceId] ?? EMPTY_JOURNAL;
-      const next = upsertRows(current, rows);
-      if (next === current) return s;
-      // A new turn row means a sent message was picked up.
-      const picked = rows.some((r) => r.body.kind === "turn" && r.body.state === "running");
-      return {
-        journals: { ...s.journals, [workspaceId]: next },
-        sending: picked ? { ...s.sending, [workspaceId]: false } : s.sending,
-        paused: { ...s.paused, [workspaceId]: false },
-      };
+      let journals: AgentChatState["journals"] | null = null;
+      let sending = s.sending;
+      let paused = s.paused;
+      for (const [workspaceId, rows] of batch) {
+        const current = s.journals[workspaceId] ?? EMPTY_JOURNAL;
+        const next = upsertRows(current, rows);
+        if (next === current) continue;
+        journals ??= { ...s.journals };
+        journals[workspaceId] = next;
+        // A new turn row means a sent message was picked up.
+        if (rows.some((r) => r.body.kind === "turn" && r.body.state === "running")) {
+          sending = { ...sending, [workspaceId]: false };
+        }
+        if (paused[workspaceId] !== false) paused = { ...paused, [workspaceId]: false };
+      }
+      return journals ? { journals, sending, paused } : s;
     }),
   resetRows: (workspaceId, rows) =>
     set((s) => ({

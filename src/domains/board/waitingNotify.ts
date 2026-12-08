@@ -33,8 +33,19 @@ const WAITING_AFTER_MS = 1800;
 // between tool calls, which is what used to fire notifications mid-turn.
 const NOTIFY_AFTER_MS = 8000;
 
-const waitingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const notifyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/**
+ * A timer that output keeps pushing back. Output arrives many times a second, so
+ * rather than cancel and set a timer per chunk, output moves `due` and the timer,
+ * when it fires early, sets itself again for what's left.
+ */
+interface Deferred {
+  handle: ReturnType<typeof setTimeout>;
+  due: number;
+  run: (workspaceId: string) => void;
+}
+
+const waitingTimers = new Map<string, Deferred>();
+const notifyTimers = new Map<string, Deferred>();
 
 /**
  * Workspaces whose next finished turn is worth a notification. Only the user
@@ -60,12 +71,46 @@ function busyInBackground(workspaceId: string): boolean {
   return (backgroundPending.get(workspaceId) ?? 0) > 0 && !askingForHuman.has(workspaceId);
 }
 
-function clearTimer(timers: Map<string, ReturnType<typeof setTimeout>>, workspaceId: string) {
+function clearTimer(timers: Map<string, Deferred>, workspaceId: string) {
   const t = timers.get(workspaceId);
   if (t) {
-    clearTimeout(t);
+    clearTimeout(t.handle);
     timers.delete(workspaceId);
   }
+}
+
+/** Run `run` for `workspaceId` once `ms` from now, replacing any timer it has. */
+function schedule(
+  timers: Map<string, Deferred>,
+  workspaceId: string,
+  ms: number,
+  run: (workspaceId: string) => void
+) {
+  clearTimer(timers, workspaceId);
+  const due = Date.now() + ms;
+  const fire = (): void => {
+    const left = entry.due - Date.now();
+    if (left > 0) {
+      entry.handle = setTimeout(fire, left);
+      return;
+    }
+    timers.delete(workspaceId);
+    entry.run(workspaceId);
+  };
+  const entry: Deferred = { handle: setTimeout(fire, ms), due, run };
+  timers.set(workspaceId, entry);
+}
+
+/** `schedule`, but a timer already set for the same `run` is only pushed back. */
+function defer(
+  timers: Map<string, Deferred>,
+  workspaceId: string,
+  ms: number,
+  run: (workspaceId: string) => void
+) {
+  const t = timers.get(workspaceId);
+  if (t && t.run === run) t.due = Date.now() + ms;
+  else schedule(timers, workspaceId, ms, run);
 }
 
 /** The user gave this workspace work — its next quiet stretch may notify. */
@@ -137,33 +182,28 @@ export function cancelWaitingWatch(workspaceId: string): void {
   clearTimer(notifyTimers, workspaceId);
 }
 
+/** Quiet long enough for the pill: the agent is waiting. */
+function quietForPill(workspaceId: string) {
+  if (busyInBackground(workspaceId)) return;
+  useBoardStore.getState().setActivity(workspaceId, "waiting");
+  refreshPrsFor(workspaceId);
+}
+
+/** Quiet long enough to notify. */
+function quietForNotify(workspaceId: string) {
+  // Checked before the arming is consumed: the notification belongs to the
+  // turn that finishes once the background work is done.
+  if (busyInBackground(workspaceId)) return;
+  maybeNotifyWaiting(workspaceId);
+}
+
 /**
- * Called for every output chunk: (re)arm the two quiet timers. Both are reset by
- * later output, so only the *last* chunk of a turn gets to fire them.
+ * Called for every burst of output: push back the two quiet timers. Later output
+ * pushes them again, so only the *last* burst of a turn gets to fire them.
  */
 export function watchForQuiet(workspaceId: string): void {
-  clearTimer(waitingTimers, workspaceId);
-  waitingTimers.set(
-    workspaceId,
-    setTimeout(() => {
-      waitingTimers.delete(workspaceId);
-      if (busyInBackground(workspaceId)) return;
-      useBoardStore.getState().setActivity(workspaceId, "waiting");
-      refreshPrsFor(workspaceId);
-    }, WAITING_AFTER_MS)
-  );
-
-  clearTimer(notifyTimers, workspaceId);
-  notifyTimers.set(
-    workspaceId,
-    setTimeout(() => {
-      notifyTimers.delete(workspaceId);
-      // Checked before the arming is consumed: the notification belongs to the
-      // turn that finishes once the background work is done.
-      if (busyInBackground(workspaceId)) return;
-      maybeNotifyWaiting(workspaceId);
-    }, NOTIFY_AFTER_MS)
-  );
+  defer(waitingTimers, workspaceId, WAITING_AFTER_MS, quietForPill);
+  defer(notifyTimers, workspaceId, NOTIFY_AFTER_MS, quietForNotify);
 }
 
 /** How long a chat agent's finished turn waits before notifying: a stop right behind it cancels it. */
@@ -180,13 +220,7 @@ export function noteTurnOver(workspaceId: string): void {
   if (busyInBackground(workspaceId)) return;
   useBoardStore.getState().setActivity(workspaceId, "waiting");
   refreshPrsFor(workspaceId);
-  notifyTimers.set(
-    workspaceId,
-    setTimeout(() => {
-      notifyTimers.delete(workspaceId);
-      maybeNotifyWaiting(workspaceId);
-    }, TURN_OVER_NOTIFY_MS)
-  );
+  schedule(notifyTimers, workspaceId, TURN_OVER_NOTIFY_MS, maybeNotifyWaiting);
 }
 
 /** An agent's hook-reported turn event (see `AgentTurn`). */

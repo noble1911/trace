@@ -25,14 +25,32 @@ let lastChunkId = 0;
 
 /** The buffer with a new chunk on the end, dropping the oldest once it's over budget. */
 export function appendChunk(prev: OutputChunk[], seq: number, data: string): OutputChunk[] {
-  const total = (prev[prev.length - 1]?.total ?? 0) + data.length;
-  const chunk: OutputChunk = { id: ++lastChunkId, seq, data, total };
-  const first = prev[0];
-  const held = first ? total - first.total + first.data.length : data.length;
-  if (held <= OUTPUT_BUFFER_CAP) return [...prev, chunk];
+  return appendChunks(prev, [{ seq, data }]);
+}
+
+/**
+ * The buffer with `incoming` on the end, in order, dropping the oldest once it's
+ * over budget. One copy for the lot: output arrives in bursts of small chunks, and
+ * copying the buffer once per chunk cost its length each time.
+ */
+export function appendChunks(
+  prev: OutputChunk[],
+  incoming: readonly { seq: number; data: string }[]
+): OutputChunk[] {
+  if (incoming.length === 0) return prev;
+  const out = prev.slice();
+  let total = prev[prev.length - 1]?.total ?? 0;
+  for (const { seq, data } of incoming) {
+    total += data.length;
+    out.push({ id: ++lastChunkId, seq, data, total });
+  }
+  const first = out[0];
+  const held = total - first.total + first.data.length;
+  if (held <= OUTPUT_BUFFER_CAP) return out;
   let keepFrom = 0;
-  while (keepFrom < prev.length && prev[keepFrom].total <= total - OUTPUT_BUFFER_KEEP) keepFrom++;
-  return [...prev.slice(keepFrom), chunk];
+  // The newest chunk always stays, however big.
+  while (keepFrom < out.length - 1 && out[keepFrom].total <= total - OUTPUT_BUFFER_KEEP) keepFrom++;
+  return out.slice(keepFrom);
 }
 
 /** The index of the first chunk newer than `lastId`, or the length if there are none.
@@ -41,4 +59,31 @@ export function firstUnseenIndex(chunks: OutputChunk[], lastId: number): number 
   let i = chunks.length;
   while (i > 0 && chunks[i - 1].id > lastId) i--;
   return i;
+}
+
+/**
+ * The board store's buffers and activity with `batch` applied (`outputBatch.ts`).
+ * Output means the agent is generating, so each one is marked working;
+ * `watchForQuiet` decides when the turn is over. Output deliberately doesn't clear
+ * `ackedWaiting` or arm a notification: a repainting idle TUI emits bytes too, and
+ * only the user starting a new turn is real news.
+ */
+export function withOutput(
+  buffers: Record<string, OutputChunk[]>,
+  activity: Record<string, "working" | "waiting">,
+  batch: ReadonlyMap<string, readonly { seq: number; data: string }[]>
+): {
+  outputBuffers: Record<string, OutputChunk[]>;
+  agentActivity?: Record<string, "working" | "waiting">;
+} {
+  const outputBuffers = { ...buffers };
+  let agentActivity: Record<string, "working" | "waiting"> | null = null;
+  for (const [workspaceId, chunks] of batch) {
+    outputBuffers[workspaceId] = appendChunks(buffers[workspaceId] ?? [], chunks);
+    if (activity[workspaceId] !== "working") {
+      agentActivity ??= { ...activity };
+      agentActivity[workspaceId] = "working";
+    }
+  }
+  return agentActivity ? { outputBuffers, agentActivity } : { outputBuffers };
 }

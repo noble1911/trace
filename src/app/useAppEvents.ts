@@ -7,6 +7,7 @@ import { startSubagentAutoClose } from "@/domains/agentChat/subagentAutoClose";
 import { hydrateChatState, isChatAgent, loadChatBrands } from "@/domains/agentChat/transport";
 import { useAgentTools } from "@/domains/agentTools/useAgentTools";
 import { adoptLiveAgents } from "@/domains/board/adopt";
+import { flushOutput, queueOutput } from "@/domains/board/outputBatch";
 import { useBoardStore } from "@/domains/board/store";
 import { askIsOver, noteAgentTurn } from "@/domains/board/waitingNotify";
 import { userActed } from "@/domains/live/answer";
@@ -34,7 +35,6 @@ import { useViewerEvents } from "./useViewerEvents";
  */
 export function useAppEvents(): void {
   const setAgentRunning = useBoardStore((s) => s.setAgentRunning);
-  const appendOutput = useBoardStore((s) => s.appendOutput);
   useLiveSync();
   useRecapSync();
   useAgentTools();
@@ -60,6 +60,8 @@ export function useAppEvents(): void {
     ensureChatListeners();
     loadChatBrands();
     const runState = onAgentRunState((p) => {
+      // Output queued before the run ended lands first, so it can't mark a stopped agent working.
+      flushOutput();
       setAgentRunning(p.workspaceId, p.running);
       noteRunState(p);
       // A chat agent resumed with nothing to do (after a quit) is idle, not working.
@@ -78,7 +80,8 @@ export function useAppEvents(): void {
         })
         .catch(() => {});
     });
-    keep(onPtyOutput((p) => appendOutput(p.workspaceId, p.data, p.seq)));
+    // Gathered and applied together, about once a frame (`board/outputBatch.ts`).
+    keep(onPtyOutput((p) => queueOutput(p.workspaceId, p.data, p.seq)));
     // The Plan tab's documents land backend-side (plan mode, trace-render,
     // publish_document); a workspace already shown reloads to pick them up.
     keep(
@@ -104,6 +107,8 @@ export function useAppEvents(): void {
     );
     keep(
       onAgentTurn((turn) => {
+        // The turn's last output lands before its end is noted, as it arrived.
+        flushOutput();
         noteAgentTurn(turn);
         noteLiveTurn(turn);
       })
@@ -112,7 +117,7 @@ export function useAppEvents(): void {
       cancelled = true;
       for (const fn of unlisteners) fn();
     };
-  }, [setAgentRunning, appendOutput]);
+  }, [setAgentRunning]);
 
   // Finished subagents' tabs nobody opened close after a while (Settings → Tabs).
   useEffect(() => startSubagentAutoClose(), []);

@@ -31,6 +31,23 @@ describe("upsertRows", () => {
     assert.equal(j.byKey["1:a"].revision, 3);
   });
 
+  it("moves `structure` for other rows, not for a streaming message's revisions", () => {
+    const status = (id: string, seq: number): JournalRow => ({
+      id,
+      seq,
+      revision: 0,
+      at: seq,
+      body: { kind: "status", text: "x", tone: "info" },
+    });
+    let j = upsertRows(EMPTY_JOURNAL, [status("s", 1)]);
+    const after = j.structure;
+    assert.notEqual(after, EMPTY_JOURNAL.structure);
+    j = upsertRows(j, [msg("a", 2, 0, "h"), msg("a", 2, 1, "hi")]);
+    assert.equal(j.structure, after);
+    j = upsertRows(j, [status("t", 3)]);
+    assert.notEqual(j.structure, after);
+  });
+
   it("returns the same journal when nothing changed", () => {
     const j = upsertRows(EMPTY_JOURNAL, [msg("a", 1, 1, "x")]);
     assert.equal(upsertRows(j, [msg("a", 1, 1, "x"), msg("a", 1, 0, "y")]), j);
