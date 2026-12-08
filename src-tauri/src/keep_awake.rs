@@ -48,7 +48,8 @@ pub fn count_agents<'a>(pty_ids: impl Iterator<Item = &'a str>, chat_agents: usi
 /// and that guard dropped before the chat registry takes its own.
 fn live_agents(state: &AppState) -> usize {
     let ptys: Vec<String> = state.pty_sessions.lock().keys().cloned().collect();
-    let chats = state.chat_agents.workspaces().len();
+    // An agent put to sleep has no process to keep the machine up for.
+    let chats = state.chat_agents.awake_count();
     count_agents(ptys.iter().map(String::as_str), chats)
 }
 

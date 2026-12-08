@@ -115,6 +115,13 @@ pub fn record_exit(app: &AppHandle, workspace_id: &str) {
     });
 }
 
+/// What the workspace's live agent was started with, from the ledger: how an
+/// agent put to sleep is started again (`agent_session::sleep`).
+pub fn entry(workspace_id: &str) -> Option<AgentLaunch> {
+    let ledger: BTreeMap<String, AgentLaunch> = persist::read_or_log(&ledger_file());
+    ledger.get(workspace_id).cloned()
+}
+
 /// An agent's turn state changed (`claude::hooks`): keep its ledger entry's
 /// `busy` in step. Only writes when it actually changes.
 pub fn record_busy(workspace_id: &str, busy: bool) {

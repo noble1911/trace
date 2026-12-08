@@ -5,7 +5,7 @@
 
 use std::sync::mpsc::RecvTimeoutError;
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::agent_session::attachments::preview::{self, PreviewError};
 use crate::agent_session::control::ChatControl;
@@ -38,17 +38,30 @@ pub fn set_agent_transport(workspace_id: String, transport: String) -> Result<()
     Ok(())
 }
 
-/// A user turn. Sent while a turn runs, Claude queues it.
+/// A user turn. Sent while a turn runs, Claude queues it. Off the main thread:
+/// an agent asleep is started again first (`agent_session::sleep`).
 #[tauri::command]
-pub fn send_chat_message(
-    state: State<'_, AppState>,
+pub async fn send_chat_message(
+    app: AppHandle,
     workspace_id: String,
     message: UserMessage,
 ) -> Result<(), String> {
     if message.text.trim().is_empty() && message.attachments.is_empty() {
         return Err("Nothing to send.".to_string());
     }
-    runtime::send(&state, &workspace_id, message)
+    tauri::async_runtime::spawn_blocking(move || {
+        runtime::send(&app.state::<AppState>(), &workspace_id, message)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Put a workspace's idle chat agent to sleep: its process ends, and the next
+/// message starts it again on the same conversation. The renderer decides
+/// when (`agentChat/sleep.ts`). False when it isn't running, idle and local.
+#[tauri::command]
+pub fn hibernate_chat_agent(app: AppHandle, workspace_id: String) -> bool {
+    crate::agent_session::sleep::hibernate(&app, &app.state::<AppState>(), &workspace_id)
 }
 
 /// Save a file pasted or dropped into the composer (raw bytes, its name in the
@@ -107,16 +120,18 @@ pub fn interrupt_chat_agent(
 /// wait for its answer, off the main thread (a sign-in waits on the browser).
 #[tauri::command]
 pub async fn chat_agent_control(
-    state: State<'_, AppState>,
+    app: AppHandle,
     workspace_id: String,
     request: ChatControl,
 ) -> Result<serde_json::Value, String> {
     let wait = request.timeout();
-    let answer = runtime::control(&state, &workspace_id, request)?;
-    tauri::async_runtime::spawn_blocking(move || match answer.recv_timeout(wait) {
-        Ok(result) => result,
-        Err(RecvTimeoutError::Timeout) => Err("Claude didn't answer in time.".to_string()),
-        Err(RecvTimeoutError::Disconnected) => Err("The agent stopped.".to_string()),
+    tauri::async_runtime::spawn_blocking(move || {
+        let answer = runtime::control(&app.state::<AppState>(), &workspace_id, request)?;
+        match answer.recv_timeout(wait) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err("Claude didn't answer in time.".to_string()),
+            Err(RecvTimeoutError::Disconnected) => Err("The agent stopped.".to_string()),
+        }
     })
     .await
     .map_err(|e| e.to_string())?

@@ -7,6 +7,11 @@
 //! One mutex, and nothing is called while it's held except an adapter method,
 //! which only queues a message for the adapter's own thread. That thread
 //! reaches the registry (its process ending) holding nothing.
+//!
+//! An idle agent can also be put to sleep (`sleep`): its process ends, but the
+//! workspace stays its, dormant, until the next message starts it again on the
+//! same conversation. Asleep it still counts as running everywhere but the
+//! process list.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
 
 use super::{AgentAdapter, SessionInfo};
+use crate::interrupted::AgentLaunch;
 
 /// Chat agents by workspace id. Lives in `AppState`.
 #[derive(Default)]
@@ -40,6 +46,37 @@ enum Slot {
     Stopping {
         instance: u64,
     },
+    /// Put to sleep while idle: its process is ending, to be started again
+    /// with `wake`.
+    Sleeping {
+        instance: u64,
+        wake: AgentLaunch,
+    },
+    /// Asleep: no process. The next message starts it again with `wake`.
+    Dormant {
+        wake: AgentLaunch,
+    },
+}
+
+/// What [`ChatAgents::ended`] found.
+#[derive(Debug, PartialEq)]
+pub enum Ended {
+    /// It was the workspace's agent, and the workspace is free now.
+    Gone,
+    /// It was put to sleep: the workspace stays its, dormant.
+    Asleep,
+    /// A newer agent had taken its place.
+    Stale,
+}
+
+/// What a message for the workspace finds (`ChatAgents::waking`).
+pub enum Waking {
+    /// Running, or nothing there: send (or fail) as usual.
+    Ready,
+    /// Starting, or falling asleep: ask again shortly.
+    Wait,
+    /// Dormant: start it with this, then send.
+    Wake(AgentLaunch),
 }
 
 /// What [`ChatAgents::begin`] found.
@@ -61,11 +98,12 @@ impl ChatAgents {
     pub fn begin(&self, workspace_id: &str) -> Result<Begin, String> {
         let mut slots = self.slots.lock();
         match slots.get(workspace_id) {
-            Some(Slot::Stopping { .. }) => {
+            Some(Slot::Stopping { .. } | Slot::Sleeping { .. }) => {
                 Err("This agent is still stopping. Try again in a moment.".to_string())
             }
-            Some(_) => Ok(Begin::Already),
-            None => {
+            Some(Slot::Starting { .. } | Slot::Running { .. }) => Ok(Begin::Already),
+            // A dormant agent is started again on its conversation.
+            Some(Slot::Dormant { .. }) | None => {
                 let instance = self.next_instance.fetch_add(1, Ordering::Relaxed);
                 let slot = Slot::Starting {
                     instance,
@@ -136,11 +174,12 @@ impl ChatAgents {
     }
 
     /// Ask the workspace's agent to end. It stays listed (stopping) until its
-    /// process is gone; one still starting is stopped as soon as it's up.
-    pub fn stop(&self, workspace_id: &str) {
+    /// process is gone; one still starting is stopped as soon as it's up. True
+    /// when it was dormant: it's gone now, with no process to report its exit.
+    pub fn stop(&self, workspace_id: &str) -> bool {
         let mut slots = self.slots.lock();
         let Some(slot) = slots.get_mut(workspace_id) else {
-            return;
+            return false;
         };
         match slot {
             Slot::Starting { cancelled, .. } => *cancelled = true,
@@ -150,8 +189,62 @@ impl ChatAgents {
                     instance: *instance,
                 };
             }
+            Slot::Sleeping { instance, .. } => {
+                *slot = Slot::Stopping {
+                    instance: *instance,
+                }
+            }
             Slot::Stopping { .. } => {}
+            Slot::Dormant { .. } => {
+                slots.remove(workspace_id);
+                drop(slots);
+                crate::permissions::forget(workspace_id);
+                return true;
+            }
         }
+        false
+    }
+
+    /// Put the workspace's running agent to sleep: end its process, keeping the
+    /// workspace for it until a message wakes it with `wake`. False, changing
+    /// nothing, unless it's running, not at work (`SessionInfo::at_work`) and
+    /// has nothing in the background: a shell or monitor would die with it.
+    pub fn hibernate(&self, workspace_id: &str, wake: AgentLaunch) -> bool {
+        let info = self.info(workspace_id);
+        if info.is_some_and(|i| i.at_work() || !i.background.is_empty()) {
+            return false;
+        }
+        let mut slots = self.slots.lock();
+        let Some(slot) = slots.get_mut(workspace_id) else {
+            return false;
+        };
+        let Slot::Running { instance, adapter } = slot else {
+            return false;
+        };
+        adapter.stop();
+        *slot = Slot::Sleeping {
+            instance: *instance,
+            wake,
+        };
+        true
+    }
+
+    /// Whether a message for the workspace can go now, must wait, or must
+    /// first wake its agent.
+    pub fn waking(&self, workspace_id: &str) -> Waking {
+        match self.slots.lock().get(workspace_id) {
+            Some(Slot::Starting { .. } | Slot::Sleeping { .. }) => Waking::Wait,
+            Some(Slot::Dormant { wake }) => Waking::Wake(wake.clone()),
+            Some(Slot::Running { .. } | Slot::Stopping { .. }) | None => Waking::Ready,
+        }
+    }
+
+    /// Whether the workspace's agent is asleep (dormant or falling asleep).
+    pub fn is_asleep(&self, workspace_id: &str) -> bool {
+        matches!(
+            self.slots.lock().get(workspace_id),
+            Some(Slot::Sleeping { .. } | Slot::Dormant { .. })
+        )
     }
 
     /// Leave the workspace's agent running where it is (a remote one) and let
@@ -173,34 +266,44 @@ impl ChatAgents {
         true
     }
 
-    /// An instance's process ended: forget it, unless a newer one took its place.
-    /// True when it was the workspace's agent (so the workspace is free now).
-    pub fn ended(&self, workspace_id: &str, instance: u64) -> bool {
+    /// An instance's process ended: forget it, unless a newer one took its place
+    /// or it was put to sleep (then it's dormant).
+    pub fn ended(&self, workspace_id: &str, instance: u64) -> Ended {
         let mut slots = self.slots.lock();
-        let current = match slots.get_mut(workspace_id) {
+        let ended = match slots.get_mut(workspace_id) {
             Some(Slot::Starting {
                 instance: i, ended, ..
             }) if *i == instance => {
                 *ended = true;
-                true
+                Ended::Gone
             }
             Some(Slot::Running { instance: i, .. } | Slot::Stopping { instance: i })
                 if *i == instance =>
             {
                 slots.remove(workspace_id);
-                true
+                Ended::Gone
             }
-            _ => false,
+            Some(slot @ Slot::Sleeping { .. }) => match slot {
+                Slot::Sleeping { instance: i, wake } if *i == instance => {
+                    *slot = Slot::Dormant { wake: wake.clone() };
+                    Ended::Asleep
+                }
+                _ => Ended::Stale,
+            },
+            _ => Ended::Stale,
         };
         drop(slots);
-        if current {
+        if ended != Ended::Stale {
             if let Some(info) = self.infos.lock().get_mut(workspace_id) {
                 info.busy = false;
             }
-            // Its "always allow" answers were for this run, and it's over.
+        }
+        // Its "always allow" answers were for this run, and it's over. One
+        // asleep carries on the same run when it wakes.
+        if ended == Ended::Gone {
             crate::permissions::forget(workspace_id);
         }
-        current
+        ended
     }
 
     /// The agent reported its session info. What it doesn't say yet (the model
@@ -237,9 +340,19 @@ impl ChatAgents {
         self.infos.lock().get(workspace_id).cloned()
     }
 
-    /// Every workspace with a chat agent in any state, for the renderer to adopt.
+    /// Every workspace with a chat agent in any state, asleep too, for the
+    /// renderer to adopt.
     pub fn workspaces(&self) -> Vec<String> {
         self.slots.lock().keys().cloned().collect()
+    }
+
+    /// How many agents have a process, or will soon: not the dormant ones.
+    pub fn awake_count(&self) -> usize {
+        let slots = self.slots.lock();
+        slots
+            .values()
+            .filter(|s| !matches!(s, Slot::Dormant { .. }))
+            .count()
     }
 
     /// The process ids of the running and stopping agents.
@@ -256,75 +369,5 @@ impl ChatAgents {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::agent_session::journal::Answer;
-    use crate::agent_session::UserMessage;
-    use std::sync::atomic::AtomicBool;
-    use std::sync::Arc;
-
-    struct Fake(Arc<AtomicBool>);
-
-    impl AgentAdapter for Fake {
-        fn send(&mut self, _: UserMessage) -> Result<(), String> {
-            Ok(())
-        }
-        fn answer(&mut self, _: &str, _: Answer) -> Result<(), String> {
-            Ok(())
-        }
-        fn interrupt(&mut self) -> Result<(), String> {
-            Ok(())
-        }
-        fn stop(&mut self) {
-            self.0.store(true, Ordering::SeqCst);
-        }
-    }
-
-    fn start(agents: &ChatAgents) -> u64 {
-        match agents.begin("ws").unwrap() {
-            Begin::Start(i) => i,
-            Begin::Already => panic!("already"),
-        }
-    }
-
-    #[test]
-    fn stopping_holds_the_workspace_until_the_process_ends() {
-        let agents = ChatAgents::default();
-        let stopped = Arc::new(AtomicBool::new(false));
-        let i = start(&agents);
-        assert!(matches!(agents.begin("ws"), Ok(Begin::Already)));
-        agents.register("ws", i, Box::new(Fake(stopped.clone())));
-        agents.stop("ws");
-        assert!(stopped.load(Ordering::SeqCst));
-        assert!(agents.is_running("ws"));
-        assert!(agents.begin("ws").is_err());
-        agents.ended("ws", i);
-        assert!(!agents.is_running("ws"));
-        start(&agents);
-    }
-
-    #[test]
-    fn a_stop_during_the_start_stops_the_agent_once_its_up() {
-        let agents = ChatAgents::default();
-        let stopped = Arc::new(AtomicBool::new(false));
-        let i = start(&agents);
-        agents.stop("ws");
-        agents.register("ws", i, Box::new(Fake(stopped.clone())));
-        assert!(stopped.load(Ordering::SeqCst));
-        assert!(agents.with("ws", |_| Ok(())).is_err());
-        agents.ended("ws", i);
-        assert!(!agents.is_running("ws"));
-    }
-
-    #[test]
-    fn an_early_exit_or_a_failed_start_frees_the_workspace() {
-        let agents = ChatAgents::default();
-        let i = start(&agents);
-        agents.ended("ws", i);
-        agents.register("ws", i, Box::new(Fake(Arc::default())));
-        assert!(!agents.is_running("ws"));
-        let j = start(&agents);
-        agents.abandon("ws", j);
-        assert!(!agents.is_running("ws"));
-    }
-}
+#[path = "registry_tests.rs"]
+mod tests;

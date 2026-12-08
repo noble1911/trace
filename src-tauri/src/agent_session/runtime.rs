@@ -225,8 +225,10 @@ fn tools_host(app: &AppHandle, workspace_id: &str) -> super::ToolsHost {
     }))
 }
 
-/// Send a user turn to a running agent.
+/// Send a user turn to a running agent, waking it first if it's asleep. Blocks
+/// while it wakes: call it off the main thread.
 pub fn send(state: &AppState, workspace_id: &str, message: UserMessage) -> Result<(), String> {
+    super::sleep::wake(state, workspace_id)?;
     state.chat_agents.with(workspace_id, |a| a.send(message))
 }
 
@@ -242,17 +244,22 @@ pub fn answer(
         .with(workspace_id, |a| a.answer(request_id, answer))
 }
 
-/// Stop a running agent's current turn.
+/// Stop a running agent's current turn. One asleep has none.
 pub fn interrupt(state: &AppState, workspace_id: &str) -> Result<(), String> {
+    if state.chat_agents.is_asleep(workspace_id) {
+        return Ok(());
+    }
     state.chat_agents.with(workspace_id, |a| a.interrupt())
 }
 
-/// Send a running agent a request whose answer its caller waits on.
+/// Send a running agent a request whose answer its caller waits on, waking it
+/// first if it's asleep (off the main thread, as `send`).
 pub fn control(
     state: &AppState,
     workspace_id: &str,
     request: super::control::ChatControl,
 ) -> Result<super::control::ControlAnswer, String> {
+    super::sleep::wake(state, workspace_id)?;
     state.chat_agents.with(workspace_id, |a| a.control(request))
 }
 
@@ -264,9 +271,11 @@ pub fn stop_subagent(state: &AppState, workspace_id: &str, call_id: &str) -> Res
 }
 
 /// End a workspace's chat agent, or the one starting. Its exit settles what it
-/// left open.
+/// left open; one asleep has no process, so its end is reported here.
 pub fn stop(state: &AppState, workspace_id: &str) {
-    state.chat_agents.stop(workspace_id);
+    if state.chat_agents.stop(workspace_id) {
+        super::sleep::stopped_dormant(workspace_id);
+    }
 }
 
 /// Let go of a workspace's chat agent and leave it running on its host (a
@@ -286,7 +295,7 @@ pub fn stop_all_now(state: &AppState) {
     // One on another host is left running there, for the next launch to rejoin.
     for id in state.chat_agents.workspaces() {
         if !state.chat_agents.detach(&id) {
-            state.chat_agents.stop(&id);
+            stop(state, &id);
         }
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -307,7 +316,7 @@ pub fn stop_all_now(state: &AppState) {
 pub struct ChatAgentState {
     /// The transport its agent runs on, once it has run (or been chosen).
     pub transport: Option<Transport>,
-    /// A chat agent is starting, running or stopping.
+    /// A chat agent is starting, running, stopping or asleep.
     pub running: bool,
     /// What it last reported, if one ran since trace started.
     pub info: Option<SessionInfo>,

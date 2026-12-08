@@ -147,6 +147,9 @@ reviews, with what shipped and what's still open, live in [`reviews/`](reviews/)
 - [ ] **Agents survive quitting:** a background daemon owns the PTYs through quits, updates and app
       crashes. Today trace offers interrupted agents back on the next launch.
 - [ ] **Hibernation:** stop idle finished agents to save memory, and resume them when reopened.
+      Chat agents do this now: one left Ready for 30 minutes (Settings → Agents) ends its
+      process and stays Ready, and the next message wakes it (`agent_session/sleep.rs`).
+      Terminal agents still run until stopped.
 - [ ] **Session history browser:** search past conversations from the CLI's own files, and resume
       them or copy the resume command.
 - [x] **Restart chip:** one click restarts an agent that has exited, from its detail header or
