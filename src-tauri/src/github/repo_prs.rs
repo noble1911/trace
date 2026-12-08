@@ -3,6 +3,10 @@
 //! instead of one `gh` call per session.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -20,19 +24,53 @@ pub struct PrRef {
 /// PRs updated most recently are the ones a live session could own.
 const LIMIT: &str = "200";
 
+/// How long one repo's list answers for: the Sessions list, Fleet, the
+/// orchestrator and the PR page all ask, often within seconds of each other.
+const FRESH_FOR: Duration = Duration::from_secs(30);
+
+/// A repo's PRs by head branch.
+type ByBranch = HashMap<String, PrRef>;
+
+/// Each repo's last list and when it was read (`FRESH_FOR`), by repo path.
+type Cache = Mutex<HashMap<String, (Instant, ByBranch)>>;
+
+/// The lists read so far.
+fn cache() -> &'static Cache {
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
 /// head branch → its most relevant PR (an open one beats a finished one).
-/// Empty when the repo isn't on GitHub or `gh` can't read it.
+/// Empty when the repo isn't on GitHub or `gh` can't read it. A list read in the
+/// last `FRESH_FOR` is reused; a failed read isn't kept, so the next ask retries.
 pub fn by_branch(cwd: &str) -> HashMap<String, PrRef> {
-    let Some(owner) = crate::claude::discovery::command("git")
+    let fresh = cache()
+        .lock()
+        .get(cwd)
+        .filter(|(at, _)| at.elapsed() < FRESH_FOR)
+        .map(|(_, prs)| prs.clone());
+    if let Some(prs) = fresh {
+        return prs;
+    }
+    // Read without the lock held: `gh` takes a second or two.
+    let Some(prs) = read(cwd) else {
+        return HashMap::new();
+    };
+    cache()
+        .lock()
+        .insert(cwd.to_string(), (Instant::now(), prs.clone()));
+    prs
+}
+
+/// One `gh pr list` for the repo at `cwd`; `None` when it can't be read.
+fn read(cwd: &str) -> Option<HashMap<String, PrRef>> {
+    let owner = crate::claude::discovery::command("git")
         .args(["remote", "get-url", "origin"])
         .current_dir(cwd)
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|remote| super::links::remote_owner(remote.trim()))
-    else {
-        return HashMap::new();
-    };
+        .and_then(|remote| super::links::remote_owner(remote.trim()))?;
     let args: Vec<String> = [
         "pr",
         "list",
@@ -46,11 +84,9 @@ pub fn by_branch(cwd: &str) -> HashMap<String, PrRef> {
     .iter()
     .map(|a| a.to_string())
     .collect();
-    super::gh::run(cwd, &owner, &args)
-        .ok()
-        .and_then(|out| serde_json::from_slice::<Value>(&out).ok())
-        .map(|v| parse(&v))
-        .unwrap_or_default()
+    let out = super::gh::run(cwd, &owner, &args).ok()?;
+    let list = serde_json::from_slice::<Value>(&out).ok()?;
+    Some(parse(&list))
 }
 
 fn parse(list: &Value) -> HashMap<String, PrRef> {

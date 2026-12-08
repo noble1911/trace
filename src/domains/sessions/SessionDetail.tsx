@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/app/toast";
 import { useCapabilities } from "@/domains/agent/capabilities";
 import { useHasExited } from "@/domains/agent/exitedStore";
@@ -62,16 +63,20 @@ export function SessionDetail({
   // decide whether a finished turn is something the user is already watching.
   const selectedAgent = useSessionsStore((s) => s.selectedAgentId);
   const selectAgent = useSessionsStore((s) => s.selectAgent);
-  const agentActivity = useBoardStore((s) => s.agentActivity);
   const setAgentRunning = useBoardStore((s) => s.setAgentRunning);
   const clearOutput = useBoardStore((s) => s.clearOutput);
   const ackWaiting = useBoardStore((s) => s.ackWaiting);
-  const live = useLiveStore((s) => s.info);
   const openIssue = useBoardStore((s) => s.openIssue);
 
   const roster = useMemo(() => agentRoster(session), [session]);
   // PRs any of this session's agents raised, shown in its Pull request tab.
   const turnIds = useMemo(() => roster.map((r) => r.workspaceId), [roster]);
+  // Only this session's agents: the whole map re-rendered it on any agent's change.
+  const live = useLiveStore(
+    useShallow((s) =>
+      Object.fromEntries(turnIds.flatMap((id) => (s.info[id] ? [[id, s.info[id]]] : [])))
+    )
+  );
   const prUrls = usePrWatch(session.id, turnIds);
   // Falls back to the session's own agent, which also self-heals the selection
   // when the companion whose tab was open is removed.
@@ -92,7 +97,7 @@ export function SessionDetail({
   });
   // Repo + live branch for the header (the tab bar already names the agent).
   const info = useWorkspaceInfo(session.id, turnIds, run.running);
-  const waiting = agentActivity[active.workspaceId] === "waiting";
+  const waiting = useBoardStore((s) => s.agentActivity[active.workspaceId] === "waiting");
   const plan = usePlanTab(active.workspaceId);
   const viewers = useViewerTabs(active.workspaceId);
   // A plain folder has no git; a remote host has Files only if it can read its checkout.

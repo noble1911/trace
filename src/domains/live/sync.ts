@@ -50,6 +50,8 @@ function recompute(board: BoardSignals) {
   // A session in the recycle bin has no live agents: not in the Inbox, Fleet or alerts.
   const binned = binnedWorkspaceIds(useSessionsStore.getState().sessions);
   let changed = false;
+  // Written only when it changed: this runs on every light change.
+  let openedChanged = false;
   for (const id of board.runningAgents) {
     if (!isAgent(id) || binned.has(id)) continue;
     const prev = live.info[id];
@@ -64,7 +66,10 @@ function recompute(board: BoardSignals) {
       continue;
     }
     changed = true;
-    openedAt[id] ??= now;
+    if (openedAt[id] === undefined) {
+      openedAt[id] = now;
+      openedChanged = true;
+    }
     next[id] = {
       light,
       openedAt: openedAt[id],
@@ -82,13 +87,17 @@ function recompute(board: BoardSignals) {
   // order and in a dragged one. Agents not re-adopted yet after a reload keep
   // their time; one gone for a week is long gone (a running one never expires).
   for (const id of gone) {
+    if (id in openedAt) openedChanged = true;
     delete openedAt[id];
     settled.delete(id);
   }
   for (const [id, t] of Object.entries(openedAt)) {
-    if (!(id in next) && now - t > FORGET_AFTER_MS) delete openedAt[id];
+    if (!(id in next) && now - t > FORGET_AFTER_MS) {
+      delete openedAt[id];
+      openedChanged = true;
+    }
   }
-  saveOpenedAt(openedAt);
+  if (openedChanged) saveOpenedAt(openedAt);
   if (gone.length > 0) live.forget(gone);
 }
 

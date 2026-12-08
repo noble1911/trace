@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useActivityFeed } from "@/domains/activity/hooks/useActivityFeed";
 import { useBoardAutoRefresh } from "@/domains/board/hooks/useBoardAutoRefresh";
 import { useIssuesStore } from "@/domains/issues/store";
-import { useLiveStore } from "@/domains/live/store";
+import { attentionCount, useLiveStore } from "@/domains/live/store";
 import { useWorktreeSetupToasts } from "@/domains/repos/useWorktreeSetupToasts";
 import { useScheduleEvents } from "@/domains/schedules/hooks/useScheduleEvents";
 import { setDockBadge } from "@/ipc/notify";
@@ -21,7 +21,8 @@ import { useUpdateCheck } from "./useUpdateCheck";
  */
 export function useAppServices(nav: NavId, setNav: (nav: NavId) => void): number {
   const init = useIssuesStore((s) => s.init);
-  const liveInfo = useLiveStore((s) => s.info);
+  // The count, not the map: selecting `info` re-rendered the whole app on every light change.
+  const waitingCount = useLiveStore((s) => attentionCount(s.info));
 
   useEffect(() => {
     void init();
@@ -41,7 +42,6 @@ export function useAppServices(nav: NavId, setNav: (nav: NavId) => void): number
   useAppNavForOpeners(setNav);
 
   // Agents that need you — the inbox's count, on the rail and the Dock.
-  const waitingCount = Object.values(liveInfo).filter((i) => i.light === "attention").length;
   useEffect(() => {
     setDockBadge(waitingCount);
   }, [waitingCount]);

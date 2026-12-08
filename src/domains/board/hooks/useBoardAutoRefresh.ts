@@ -24,7 +24,11 @@ async function syncBoard(): Promise<void> {
   try {
     const fresh = await getBoard(option.provider, option.boardId);
     const now = useBoardStore.getState();
-    if (now.boardKey === boardKey && now.data === data) useBoardStore.setState({ data: fresh });
+    if (now.boardKey !== boardKey || now.data !== data) return;
+    // Mostly nothing moved: keeping the same object spares the board, every card
+    // and the open detail a re-render each tick.
+    if (JSON.stringify(fresh) === JSON.stringify(data)) return;
+    useBoardStore.setState({ data: fresh });
   } catch {
     // Transient (offline, rate-limited) — the next tick retries; the manual
     // refresh is still there to surface a real error.
