@@ -6,6 +6,7 @@ import { openPanel, registerPanelKind, runSection, showPanel } from "@/domains/p
 import { closeSubagentTabs, isTabClosed, reopenSubagentTab, useClosedTabs } from "./closedTabs";
 import { chatOf, useChat } from "./hooks/useChat";
 import { useJournalFeed } from "./hooks/useJournalFeed";
+import type { Journal } from "./journal";
 import { SubagentMark } from "./SubagentBits";
 import { SubagentView } from "./SubagentView";
 import { useAgentChatStore } from "./store";
@@ -157,16 +158,29 @@ registerPanelKind({
   // it's loaded or in a terminal, and which tabs were closed.
   version: () => {
     const { journals, loaded, transport } = useAgentChatStore.getState();
-    const agents = Object.entries(journals).map(([ws, j]) => {
-      const subs = chatOf(j.rows).subagents.map(
-        (t) => `${t.callId}=${t.label}/${t.status}/${t.pending}/${t.toolCount}`
-      );
-      return `${ws}${loaded[ws] ? "+" : "-"}${transport[ws] ?? ""}:${subs.join(",")}`;
-    });
+    const agents = Object.entries(journals).map(
+      ([ws, j]) => `${ws}${loaded[ws] ? "+" : "-"}${transport[ws] ?? ""}:${subagentsSig(ws, j)}`
+    );
     const known = Object.entries(transport).map(([ws, t]) => `${ws}=${t}`);
     return `${agents.join(";")}#${known.join(";")}#${closedSerial()}`;
   },
 });
+
+/**
+ * Each agent's subagents as the version reads them, kept until its journal's
+ * structure moves: a streaming answer only revises message rows, which change none
+ * of this, and rebuilding every journal's projection per revision was the cost.
+ */
+const subagentSigs = new Map<string, { structure: number; sig: string }>();
+function subagentsSig(ws: string, journal: Journal): string {
+  const kept = subagentSigs.get(ws);
+  if (kept && kept.structure === journal.structure) return kept.sig;
+  const sig = chatOf(journal.rows)
+    .subagents.map((t) => `${t.callId}=${t.label}/${t.status}/${t.pending}/${t.toolCount}`)
+    .join(",");
+  subagentSigs.set(ws, { structure: journal.structure, sig });
+  return sig;
+}
 
 // The closed lists can run to hundreds of ids: a number that changes with them
 // stands in for them in the version, which is read on every chat update.

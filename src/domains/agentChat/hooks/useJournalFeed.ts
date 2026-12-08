@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { toast } from "@/app/toast";
 import { onAgentJournal, onAgentSessionInfo } from "@/ipc/agentChat";
 import { useChatActions } from "../actions";
+import { flushRows, queueRows } from "../journalBatch";
 import { noteChatInfo, noteChatRows } from "../liveBridge";
 import { useAgentChatStore } from "../store";
 import { createListenerStarter, loadJournalOnce } from "./journalLoad";
@@ -21,9 +22,12 @@ export const ensureChatListeners = createListenerStarter({
   onJournal: onAgentJournal,
   onInfo: onAgentSessionInfo,
   handleJournal: (e) => {
-    const { applyRows, resetRows } = useAgentChatStore.getState();
-    if (e.reset) resetRows(e.workspaceId, e.rows);
-    else applyRows(e.workspaceId, e.rows);
+    if (e.reset) {
+      // A reset replaces the journal: whatever was queued before it goes first.
+      flushRows();
+      useAgentChatStore.getState().resetRows(e.workspaceId, e.rows);
+    } else queueRows(e.workspaceId, e.rows);
+    // Asks reach the board at once; only the journal waits to be applied together.
     noteChatRows(e.workspaceId, e.rows);
   },
   handleInfo: (e) => {
