@@ -8,20 +8,17 @@ import { useSessionsStore } from "@/domains/sessions/store";
 // The detail that overlays the page: an open ticket (on the loaded board) or an open
 // session. Back returns to the page, so `backLabel` names it.
 export function DetailOverlays({ backLabel }: { backLabel: string }) {
-  const data = useBoardStore((s) => s.data);
-  const selectedIssueKey = useBoardStore((s) => s.selectedIssueKey);
+  // The open ones only: selecting the whole board or session list re-rendered the
+  // open detail whenever any card or session changed.
+  const openIssue = useBoardStore((s) =>
+    s.selectedIssueKey ? (s.data?.issues.find((i) => i.key === s.selectedIssueKey) ?? null) : null
+  );
   const closeIssue = useBoardStore((s) => s.closeIssue);
   const site = useIssuesStore((s) => s.sessions.jira?.site ?? null);
-  const sessions = useSessionsStore((s) => s.sessions);
-  const selectedSessionId = useSessionsStore((s) => s.selectedId);
+  const openSession = useSessionsStore((s) =>
+    s.selectedId ? (s.sessions.find((x) => x.id === s.selectedId) ?? null) : null
+  );
   const closeSession = useSessionsStore((s) => s.close);
-
-  const openIssue = selectedIssueKey
-    ? (data?.issues.find((i) => i.key === selectedIssueKey) ?? null)
-    : null;
-  const openSession = selectedSessionId
-    ? (sessions.find((s) => s.id === selectedSessionId) ?? null)
-    : null;
 
   return (
     <>

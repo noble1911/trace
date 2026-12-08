@@ -132,11 +132,16 @@ pub async fn sessions_overview(ids: Vec<String>) -> Result<Vec<SessionOverview>,
         // The default branch is every legacy root session's — its PRs aren't theirs.
         let mut prs_by_repo: HashMap<String, HashMap<String, crate::github::repo_prs::PrRef>> =
             HashMap::new();
+        // Once per repo, not per session: it's a `git` run each.
+        let mut defaults: HashMap<String, String> = HashMap::new();
         for row in &mut rows {
             let Some(branch) = row.branch.clone() else {
                 continue;
             };
-            if branch == crate::git::get_default_branch(&row.repo) {
+            let default = defaults
+                .entry(row.repo.clone())
+                .or_insert_with(|| crate::git::get_default_branch(&row.repo));
+            if branch == *default {
                 continue;
             }
             let prs = prs_by_repo

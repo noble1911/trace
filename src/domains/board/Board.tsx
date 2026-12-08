@@ -1,4 +1,5 @@
 import { type CSSProperties, type DragEvent, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { FilterChip } from "@/components/FilterChip";
 import { AddColumn } from "@/domains/boards/AddColumn";
 import { BoardGlyph } from "@/domains/boards/BoardGlyph";
@@ -49,7 +50,12 @@ export function Board() {
   const error = useBoardStore((s) => s.error);
   const filter = useBoardStore((s) => s.filter);
   const runningAgents = useBoardStore((s) => s.runningAgents);
-  const live = useLiveStore((s) => s.info);
+  // This board's agents' lights, not the whole map: any agent's change re-rendered every card.
+  const boardLights = useLiveStore(
+    useShallow((s) =>
+      (data?.issues ?? []).flatMap((i) => (s.info[i.key] ? [s.info[i.key].light] : []))
+    )
+  );
   const pullRequests = useBoardStore((s) => s.pullRequests);
   const setFilter = useBoardStore((s) => s.setFilter);
   const assigneeFilter = useBoardStore((s) => s.assigneeFilter);
@@ -113,7 +119,6 @@ export function Board() {
   const noun = isCustom ? "card" : "issue";
   const activeCount = filtered.filter((i) => i.statusCategory === "indeterminate").length;
   // This board's agents: how many run, how many need you.
-  const boardLights = data.issues.flatMap((i) => (live[i.key] ? [live[i.key].light] : []));
   const needYou = boardLights.filter((l) => l === "attention").length;
 
   const onDragStart = (e: DragEvent, key: string) => {

@@ -52,6 +52,9 @@ export const useLiveStore = create<LiveStore>((set) => ({
     set((s) => {
       const prev = s.info[workspaceId];
       if (!prev) return {};
+      // Unchanged stays the same object, so nothing subscribed to `info` wakes.
+      const keys = Object.keys(patch) as (keyof LiveInfo)[];
+      if (keys.every((k) => prev[k] === patch[k])) return {};
       return { info: { ...s.info, [workspaceId]: { ...prev, ...patch } } };
     });
   },
@@ -81,6 +84,13 @@ export const useLiveStore = create<LiveStore>((set) => ({
     set({ manualOrder: null });
   },
 }));
+
+/** How many agents need you: a number, so a selector on it only wakes when it changes. */
+export function attentionCount(info: Record<string, LiveInfo>): number {
+  let n = 0;
+  for (const i of Object.values(info)) if (i.light === "attention") n++;
+  return n;
+}
 
 /** One agent's light — `stopped` when trace isn't running it. */
 export function useAgentLight(workspaceId: string) {
