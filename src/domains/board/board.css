@@ -163,15 +163,21 @@
   gap: 8px;
 }
 /* Multi-status columns: each status is a bordered, droppable sub-region that
-   stays a target even when empty. */
+   stays a target even when empty, and they share the column's height so each is
+   a target the size of its share, not a strip. */
+.status-zone.multi {
+  flex: 1 0 auto;
+}
 .status-zone.multi .zone-cards {
+  flex: 1;
   min-height: 46px;
   padding: 6px;
   border: 1px solid var(--border-faint);
   border-radius: var(--radius-sm);
   background: var(--hover-tint);
 }
-.zone-cards.drop-target {
+.zone-cards.drop-target,
+.column.drop-target {
   background: var(--c-accent-bg);
   outline: 1px solid color-mix(in oklch, var(--c-accent) 45%, transparent);
   outline-offset: -1px;

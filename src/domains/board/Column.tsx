@@ -1,6 +1,7 @@
-import { type DragEvent, type ReactNode, useState } from "react";
+import type { DragEvent, ReactNode } from "react";
 import type { BoardColumn, ColumnStatus, Issue, PullRequest } from "@/domains/issues/types";
 import { Card } from "./Card";
+import { useDropZone } from "./useDropZone";
 
 interface ColumnProps {
   column: BoardColumn;
@@ -38,9 +39,18 @@ export function Column({
   // cards into a drop zone per status so a drop transitions to the *exact* status
   // the card landed on, mirroring how Jira sub-divides such columns.
   const multi = column.statuses.length > 1;
+  // A single-status column takes a drop anywhere on it — its head, and the empty
+  // space below its cards — not only on the cards themselves. A split one leaves
+  // drops to its zones, which share its height between them.
+  const only = column.statuses.length === 1 ? column.statuses[0] : null;
+  const zone = useDropZone(() => {
+    if (only) onDrop(only);
+  });
+  const dropProps = only ? zone.props : {};
 
   return (
-    <div className="column">
+    // biome-ignore lint/a11y/noStaticElementInteractions: kanban drop zone is inherently a container div
+    <div className={`column${zone.over ? " drop-target" : ""}`} {...dropProps}>
       <div className="col-head">
         <span className="col-dot" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
         {slots?.name ?? <span className="col-name">{column.name}</span>}
@@ -58,7 +68,7 @@ export function Column({
             pullRequests={pullRequests}
             onOpen={onOpen}
             onDragStart={onDragStart}
-            onDrop={() => onDrop(status)}
+            onDrop={multi ? () => onDrop(status) : undefined}
             emptyLabel={slots?.emptyLabel}
           />
         ))}
@@ -75,7 +85,8 @@ interface StatusZoneProps {
   pullRequests: Record<string, PullRequest[]>;
   onOpen: (key: string) => void;
   onDragStart: (e: DragEvent, key: string) => void;
-  onDrop: () => void;
+  /** Set for a zone of a split column; a single-status column takes the drop itself. */
+  onDrop?: () => void;
   emptyLabel?: string;
 }
 
@@ -89,25 +100,14 @@ function StatusZone({
   onDrop,
   emptyLabel = "No issues",
 }: StatusZoneProps) {
-  const [over, setOver] = useState(false);
+  const zone = useDropZone(() => onDrop?.());
+  const dropProps = onDrop ? zone.props : {};
 
   return (
     <div className={`status-zone${multi ? " multi" : ""}`}>
       {multi && <div className="zone-label">{status.name}</div>}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: kanban drop zone is inherently a container div */}
-      <div
-        className={`zone-cards${over ? " drop-target" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          onDrop();
-        }}
-      >
+      <div className={`zone-cards${zone.over ? " drop-target" : ""}`} {...dropProps}>
         {issues.map((issue) => (
           <Card
             key={issue.key}

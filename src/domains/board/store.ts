@@ -200,6 +200,9 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
   async moveIssue(key, status) {
     const { data } = get();
     if (!data) return;
+    // Dropped back where it was: nothing to tell the tracker (Jira refuses a
+    // transition to the status an issue already has, which read as a failed move).
+    if (data.issues.find((i) => i.key === key)?.statusId === status.id) return;
 
     // Optimistically move the card to the *specific* target status — a column can
     // hold several (In Progress + Blocked), so we transition to the exact one the
