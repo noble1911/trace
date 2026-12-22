@@ -8,6 +8,7 @@ site/
 ├── index.html           built from features.json + scripts/page.template.html (don't edit by hand)
 ├── features.json        the manifest: hero text, and one entry per feature section, in page order
 ├── 404.html
+├── oauth-client.json   who trace is, for MCP servers that read such files (see below)
 ├── css/                 tokens.css (fonts, dark and light themes), base.css, sections.css
 ├── site.js              theme toggle, OS-aware download button, videos that play only on screen
 ├── assets/              icons from src-tauri/icons, the social card
@@ -180,3 +181,10 @@ media is about 6–8 MB in total.
    Until its media is recorded, a clip listed in `features.json` is left off the page
    (the build says so), and a section with none of its clips recorded is left off too,
    so a section can be written ahead of its clip. `scripts/SCENES.md` plans each scene.
+
+## `oauth-client.json`
+
+Its address is trace's client ID at MCP servers that can't register it (a Client ID
+Metadata Document; `CLIENT_FILE_URL` in `src-tauri/src/mcp_auth/oauth.rs`). Servers compare
+the address to the letter and don't follow redirects. So if the site moves to another
+domain, keep this file served at its old address too, or everyone logs in again.

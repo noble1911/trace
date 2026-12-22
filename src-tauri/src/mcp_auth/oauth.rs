@@ -16,6 +16,12 @@ use super::endpoints::require_https;
 pub const REDIRECT_PORT: u16 = 47321;
 pub const REDIRECT_URI: &str = "http://127.0.0.1:47321/callback";
 
+/// trace's public description of itself, as a client (a Client ID Metadata
+/// Document): this address is its client ID at servers that read such files.
+/// Published from `site/oauth-client.json`. Moving it makes trace a new client
+/// there, so every login made as the old one has to be made again.
+pub const CLIENT_FILE_URL: &str = "https://noble1911.github.io/trace/oauth-client.json";
+
 /// What a server's metadata says about logging in to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Discovered {
@@ -25,6 +31,8 @@ pub struct Discovered {
     pub authorization_endpoint: String,
     pub token_endpoint: String,
     pub registration_endpoint: Option<String>,
+    /// It takes the address of a client's own file as its ID (`CLIENT_FILE_URL`).
+    pub reads_client_files: bool,
     pub scopes: Vec<String>,
 }
 
@@ -146,6 +154,7 @@ pub fn discover(server: &str) -> Result<Discovered, String> {
         registration_endpoint: field("registration_endpoint")
             .map(|u| require_https("registration endpoint", &u))
             .transpose()?,
+        reads_client_files: meta["client_id_metadata_document_supported"] == true,
         scopes,
     })
 }
@@ -355,6 +364,7 @@ mod tests {
             authorization_endpoint: "https://mcp.sentry.dev/oauth/authorize".into(),
             token_endpoint: "https://mcp.sentry.dev/oauth/token".into(),
             registration_endpoint: None,
+            reads_client_files: false,
             scopes: vec!["org:read".into(), "project:read".into()],
         };
         let client = Client {
