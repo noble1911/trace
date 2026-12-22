@@ -9,27 +9,26 @@ import { interruptChatAgent } from "@/ipc/agentChat";
 import { need } from "./args";
 import {
   type ControlTarget,
-  callerStarted,
+  isCallersOwn,
   loadTicketOrigins,
   resolveTarget,
   runningAgentsOf,
 } from "./controlTarget";
-import { notYours } from "./ownership";
+import { ownRefusal } from "./ownAgent";
 
-// Interrupting, stopping or removing what an agent started — a session from
-// start_session, a ticket's agent from start_agent, or one those started in turn —
-// through the same calls the UI's Interrupt and Stop make, and the Sessions page's
-// recycle bin. Anything
-// else is refused: the user's, other agents' and the orchestrator's are the user's.
+// Interrupting, stopping or removing any session or ticket's agent, whoever started
+// it, through the same calls the UI's Interrupt and Stop make, and the Sessions page's
+// recycle bin. Only the calling agent's own is refused. Nothing is lost for good: a
+// stopped agent keeps its conversation and worktree, and the bin restores a session.
 
 const TARGET_REF = {
   type: "string",
   description:
-    "The session's id (from start_session or list_sessions) or its exact title, or the key of a ticket whose agent you started with start_agent (e.g. PM-12).",
+    "The session's id (from start_session or list_sessions) or its exact title, or the key of a ticket whose agent is running (e.g. PM-12).",
 };
 
 const WHOSE =
-  "Only for sessions and ticket agents you started (start_session, start_agent), or ones those started; anything else is refused.";
+  "Works on any session or ticket agent except your own, whoever started it. One you didn't start may be the user's or another agent's work in progress: act on it only when the user asked for that.";
 
 export const CONTROL_TOOLS: Anthropic.Tool[] = [
   {
@@ -102,7 +101,9 @@ export async function runControlTool(
   const action = ACTION[name] ?? "interrupt";
   const tickets = await loadTicketOrigins();
   const target = resolveTarget(need(input, "session_id"), tickets);
-  if (!callerStarted(target, caller, tickets)) throw new Error(notYours(target.label, action));
+  // Without a caller there's no telling whether this is its own.
+  if (!caller) throw new Error(`Refused: trace can't tell which agent is asking to ${action} it.`);
+  if (isCallersOwn(target, caller)) throw new Error(ownRefusal(target.label, action));
   if (action === "remove") return remove(target, caller);
   return act(target, action, caller);
 }

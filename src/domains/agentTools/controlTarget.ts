@@ -1,14 +1,16 @@
 import { useBoardStore } from "@/domains/board/store";
 import { issueKeyFrom } from "@/domains/orchestrator/boardLookup";
-import { useSessionsStore } from "@/domains/sessions/store";
-import type { ScratchSession } from "@/domains/sessions/types";
+import type { CreatedBy, ScratchSession } from "@/domains/sessions/types";
 import { issueOrigins } from "@/ipc/issueOrigins";
-import { startedByCaller, type TicketOrigins, ticketStartedByCaller } from "./ownership";
+import { isOwnSession } from "./ownAgent";
 import { findSession } from "./sessionTools";
 
 // What interrupt_session, stop_session and remove_session act on: a session (by
-// id or exact title) or a ticket's agent (by its key), and whether the calling
-// agent started it, directly or through what it started.
+// id or exact title) or a ticket's agent (by its key), and whether that is the
+// calling agent itself.
+
+/** Who started each ticket's agent, by issue key (`issue-origins.json`); none = the user. */
+export type TicketOrigins = Record<string, CreatedBy>;
 
 export type ControlTarget =
   | { kind: "session"; session: ScratchSession; label: string }
@@ -40,16 +42,9 @@ export function loadTicketOrigins(): Promise<TicketOrigins> {
   return issueOrigins().catch(() => ({}));
 }
 
-/** Whether `caller` started `target`, or started what started it. */
-export function callerStarted(
-  target: ControlTarget,
-  caller: string,
-  tickets: TicketOrigins
-): boolean {
-  const sessions = useSessionsStore.getState().sessions;
-  return target.kind === "session"
-    ? startedByCaller(target.session, caller, sessions, tickets)
-    : ticketStartedByCaller(target.key, caller, sessions, tickets);
+/** Whether `target` is the calling agent's own session or ticket. */
+export function isCallersOwn(target: ControlTarget, caller: string): boolean {
+  return target.kind === "session" ? isOwnSession(target.session, caller) : target.key === caller;
 }
 
 /** The target's agents that are running: a session's own and its companions', or the ticket's. */
