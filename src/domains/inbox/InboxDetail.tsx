@@ -124,7 +124,7 @@ export function InboxDetail({ entry, now, onOpen, onDismiss, onSentNext }: Inbox
       {isChat && <ChatPrompts workspaceId={entry.id} />}
 
       {info.lastMessage && (
-        <section className="ib-card">
+        <section className="ib-said">
           <div className="ib-lbl">Last message</div>
           <Markdown text={info.lastMessage} prose />
         </section>

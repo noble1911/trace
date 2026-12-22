@@ -1,9 +1,9 @@
 import { memo } from "react";
 import { I } from "@/components/Icon";
 import { useAppearance } from "@/domains/appearance/store";
+import { DrawnItems } from "./DrawnItems";
 import { failedCount, formatDuration, workSentence } from "./format";
 import { useDisclosure } from "./hooks/useDisclosure";
-import { ItemView } from "./ItemView";
 import { MessageRow } from "./MessageRow";
 import type { ChatItem, ChatTurn } from "./projection";
 import { TurnFooter } from "./TurnBits";
@@ -28,9 +28,7 @@ function TurnBody({ turn }: { turn: ChatTurn }) {
         <MessageRow key={p.row.id} message={p.message} at={p.row.at} />
       ))}
       {folded && <FoldHead turn={turn} open={open} toggle={toggle} />}
-      {turn.items.map((item) =>
-        hidden.has(item) ? null : <ItemView key={item.row.id} item={item} />
-      )}
+      <DrawnItems items={hidden.size > 0 ? turn.items.filter((i) => !hidden.has(i)) : turn.items} />
       <TurnFooter turn={turn} />
     </section>
   );
@@ -50,7 +48,9 @@ function FoldHead({ turn, open, toggle }: { turn: ChatTurn; open: boolean; toggl
         <span className="ac-fold-sentence">{workSentence(turn.folded)}</span>
         {failed > 0 && <span className="tx-tool-state error">{failed} failed</span>}
         {ms !== undefined && <span className="ac-fold-time">{formatDuration(ms)}</span>}
-        <span className="tx-run-count">{turn.folded.length}</span>
+        <span className="tx-run-count">
+          {turn.folded.length} {turn.folded.length === 1 ? "step" : "steps"}
+        </span>
       </button>
     </div>
   );

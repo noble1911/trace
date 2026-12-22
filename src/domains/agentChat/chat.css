@@ -18,7 +18,6 @@
   gap: 10px;
   min-height: 36px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--border-faint);
   font-size: var(--text-meta);
   color: var(--fg-2);
 }
@@ -129,6 +128,9 @@
   /* Off-screen turns skip layout and paint until scrolled to. */
   content-visibility: auto;
   contain-intrinsic-size: auto 320px;
+  /* Skipping paint also clips: room for the lines' hanging edge (transcript.css). */
+  margin-inline: -11px;
+  padding-inline: 11px;
 }
 /* Replies, thinking and bubbles are `.md.prose` (styles/markdown.css), so
    type and spacing come from Appearance → Chat & transcript. */
@@ -218,21 +220,16 @@
 }
 .ac-thought.open > .ac-thought-head .tx-chev,
 .ac-fold.open > .ac-fold-head .tx-chev,
-.ac-diff.open .ac-diff-toggle .tx-chev {
+.ac-diff.open > .tx-tool-line .tx-chev,
+.ac-images.open > .tx-tool-line .tx-chev {
   transform: rotate(90deg);
 }
 
-/* A finished turn's work, folded above its answer. */
-.ac-fold {
-  border: 1px solid var(--border-faint);
-  border-radius: var(--radius);
-  background: var(--bg-1);
-}
+/* A finished turn's work, folded above its answer to one line. */
 .ac-fold-head {
   padding: 0 10px;
 }
 .ac-fold-sentence {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,6 +237,7 @@
   color: var(--fg-2);
 }
 .ac-fold-time {
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: var(--text-label);
 }
@@ -286,11 +284,11 @@
   color: var(--fg-2);
 }
 
-/* A message's bar (MessageRow): when it was said, always shown at the bar's outer
-   edge, and Copy (Edit on yours); under a reply, or under your bubble on the right.
-   The buttons are quiet until the message is hovered or holds focus, or its menu is
-   open, or it says "Copied"; always there without a pointer that hovers (trace-ui §5,
-   the reveal recipe). They keep their slots while hidden, so the time never moves. */
+/* A message's bar (MessageRow): when it was said, at the bar's outer edge, and Copy
+   (Edit on yours); under a reply, or under your bubble on the right. It's quiet until
+   the message is hovered or holds focus, or its menu is open, or it says "Copied";
+   always there without a pointer that hovers (trace-ui §5, the reveal recipe). Its
+   place is kept while hidden, so nothing moves. */
 .ac-msg-actions {
   display: flex;
   align-items: center;
@@ -298,21 +296,26 @@
   height: var(--control-h-xs);
   margin: 2px 0 -6px;
 }
-.ac-msg-actions > :not(.ac-msg-time) {
+/* Unseen, it mustn't leave a gap: what follows sits up under it, and the bar, shown,
+   takes the space above that line's text. */
+.ac-msg:not(:last-child) > .ac-msg-actions {
+  margin-bottom: -14px;
+}
+.ac-msg-actions > * {
   opacity: 0;
   transition: opacity 0.12s;
 }
 .ac-msg.mine .ac-msg-actions {
   justify-content: flex-end;
 }
-.ac-msg:hover .ac-msg-actions > :not(.ac-msg-time),
-.ac-msg:focus-within .ac-msg-actions > :not(.ac-msg-time),
-.ac-msg.menu-open .ac-msg-actions > :not(.ac-msg-time),
-.ac-msg-actions:has([aria-label="Copied"]) > :not(.ac-msg-time) {
+.ac-msg:hover .ac-msg-actions > *,
+.ac-msg:focus-within .ac-msg-actions > *,
+.ac-msg.menu-open .ac-msg-actions > *,
+.ac-msg-actions:has([aria-label="Copied"]) > * {
   opacity: 1;
 }
 @media (hover: none) {
-  .ac-msg-actions > :not(.ac-msg-time) {
+  .ac-msg-actions > * {
     opacity: 1;
   }
 }

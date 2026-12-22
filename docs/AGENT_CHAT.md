@@ -344,6 +344,12 @@ context-window size, Codex's own slash commands.
   thinking, messages, calls with output and diffs, report. No composer there; you talk to the
   agent on its own tab. Open beside moves the tab to a pane of its own.
 - Tool calls pair with their output and show one summary line, expanding to the detail.
+- Images the agent opened (`imageViews.ts`, `ImageStrip`) are a strip of thumbnails, "Viewed 6
+  images", instead of a line each: calls next to each other share one, folding the turn leaves it
+  out, and clicking one opens it whole with the rest a step either side (`ImageViewer`; the arrow
+  keys too). They load through `trace-img`. A call that failed or asked first keeps its own line.
+  Pictures you sent have the same thumbnail and viewer in your message (`SentAttachments`). The
+  Transcript view and a scheduled run's Conversation draw the same strips.
 - Diff cards, plan cards, and inline approval and question cards answered in place.
 - Assistant text streams in and renders as Markdown, with file links that open in an editor.
 - A composer: Enter sends; during a turn it steers it (`hooks/useDeliver`). ⌥Enter queues the

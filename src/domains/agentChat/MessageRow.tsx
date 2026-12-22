@@ -16,8 +16,8 @@ import type { Message } from "./types";
 // Words in the conversation: yours as a bubble on the right, the agent's as
 // prose (both Markdown), a system note as a quiet centred line, and its
 // reasoning as a folded "Thinking" row. Yours and its replies have a bar under
-// them: when it was said, always shown, and Copy (Edit on yours), quiet until the
-// message is hovered or holds focus; right-click lists the same and the plain-text copies.
+// them: when it was said, and Copy (Edit on yours), quiet until the message is
+// hovered or holds focus; right-click lists the same and the plain-text copies.
 
 interface MessageRowProps {
   message: Message;
@@ -84,7 +84,7 @@ function MessageShell({ message, at, mine = false, children }: ShellProps) {
       >
         {children}
         {/* The bar is there while a reply streams too, so finishing doesn't shift the chat.
-            Its time is always shown, at the bar's outer edge; its buttons wait for a hover. */}
+            It waits for a hover, the time at its outer edge. */}
         <div className="ac-msg-actions">
           {!mine && time}
           {edit && (

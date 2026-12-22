@@ -4,7 +4,6 @@
 
 pub mod catalog;
 pub mod context;
-pub mod conversation_log;
 pub mod conversations;
 pub mod discovery;
 pub mod env;

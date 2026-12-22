@@ -1,9 +1,16 @@
 import { setInterfaceZoom, setWindowTheme } from "@/ipc/window";
 import { chatStyleVars } from "./chatStyle";
+import { cssTheme, THEME_VARS, themeVars } from "./customThemes";
 import { fontStack } from "./fontStack";
-import { activeTheme, isMotionReduced, useAppearance } from "./store";
+import {
+  activeCustomTheme,
+  activeTheme,
+  activeThemeInfo,
+  isMotionReduced,
+  useAppearance,
+} from "./store";
 import { terminalBackground } from "./terminalTheme";
-import { accentOf, DEFAULT_ACCENT, schemeOf } from "./themes";
+import { accentOf, DEFAULT_ACCENT } from "./themes";
 
 // Pushes Appearance into the document: data-theme / data-density / data-motion
 // on <html> (themes.css keys off them) and data-code-theme (code-themes.css);
@@ -32,7 +39,11 @@ function applyDocument(): void {
   const s = useAppearance.getState();
   const { prefs } = s;
   const root = document.documentElement;
-  root.dataset.theme = activeTheme(s);
+  // A theme the user made is a built-in's attribute with its own colours inline over it.
+  const custom = activeCustomTheme(s);
+  root.dataset.theme = custom ? cssTheme(custom) : activeTheme(s);
+  const own = custom ? themeVars(custom.colors) : null;
+  for (const name of THEME_VARS) setVar(name, own?.[name] ?? "");
   root.dataset.density = prefs.density;
   root.dataset.motion = isMotionReduced(s) ? "reduce" : "full";
 
@@ -54,7 +65,7 @@ let requestedZoom = 100;
 function applyNative(): void {
   const s = useAppearance.getState();
   // "System" hands the title bar back to the OS (see setWindowTheme).
-  const next = s.prefs.theme === "system" ? null : schemeOf(activeTheme(s));
+  const next = s.prefs.theme === "system" ? null : activeThemeInfo(s).scheme;
   if (String(next) !== windowTheme) {
     windowTheme = String(next);
     setWindowTheme(next);

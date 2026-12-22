@@ -6,7 +6,7 @@ import {
   termScrollback,
 } from "@/domains/agent/terminalPrefs";
 import { minimumContrastFor } from "./contrast";
-import { activeTheme, isMotionReduced, useAppearance } from "./store";
+import { activeTheme, isMotionReduced, themePaintKey, useAppearance } from "./store";
 import { resolveTermScheme } from "./terminalSchemes";
 
 // Everything Appearance decides about an xterm, in one options object, so a
@@ -16,7 +16,7 @@ import { resolveTermScheme } from "./terminalSchemes";
 export function terminalAppearance(): ITerminalOptions {
   const s = useAppearance.getState();
   const { prefs } = s;
-  const theme = resolveTermScheme(prefs.termScheme, activeTheme(s)).theme;
+  const theme = resolveTermScheme(prefs.termScheme, activeTheme(s), prefs.customThemes).theme;
   return {
     theme,
     minimumContrastRatio: minimumContrastFor(theme.background),
@@ -41,7 +41,7 @@ export function terminalAppearanceKey(s = useAppearance.getState()): string {
   const { prefs } = s;
   return [
     prefs.termScheme,
-    activeTheme(s),
+    themePaintKey(s),
     // A terminal with no font of its own follows the code font.
     prefs.monoFont,
     prefs.cursorStyle,
@@ -53,5 +53,6 @@ export function terminalAppearanceKey(s = useAppearance.getState()): string {
 /** The terminal background, for the pane around the canvas (--term-bg). */
 export function terminalBackground(): string {
   const s = useAppearance.getState();
-  return resolveTermScheme(s.prefs.termScheme, activeTheme(s)).theme.background ?? "";
+  const { termScheme, customThemes } = s.prefs;
+  return resolveTermScheme(termScheme, activeTheme(s), customThemes).theme.background ?? "";
 }

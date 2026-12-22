@@ -1,10 +1,11 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { I } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
 import { Markdown } from "@/components/Markdown";
 import { StatusLight } from "@/components/StatusLight";
 import { useBoardStore } from "@/domains/board/store";
 import { PromptBubble } from "@/domains/transcript/PromptBubble";
+import { useFitHeight } from "@/hooks/useFitHeight";
 import { isShortcut } from "@/platform/shortcuts";
 import { ActionCard, ConfirmCard } from "./ActionCard";
 import { ChartBlock } from "./Chart";
@@ -58,13 +59,7 @@ export function ChatView() {
   }, [messages]);
 
   // Fit the box to its text, as the agent chat's composer does.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
+  useFitHeight(inputRef, draft);
 
   const canSend = !busy && draft.trim() !== "";
   const submit = (text: string) => {
@@ -132,7 +127,7 @@ export function ChatView() {
           />
           <div className="ac-composer-bar">
             <IconButton
-              className="primary"
+              className="primary ac-send"
               label="Send"
               shortcut="chatSend"
               disabled={!canSend}

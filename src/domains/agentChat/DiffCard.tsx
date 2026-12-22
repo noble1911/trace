@@ -6,7 +6,7 @@ import { useDisclosure } from "./hooks/useDisclosure";
 import { countChanges, type DiffLine, linesOf } from "./lineDiff";
 import type { ChangeKind, FileDiff } from "./types";
 
-// A file the agent changed: path, what happened to it and +/− counts, opening
+// A file the agent changed, as one line ("Edited themes.css +24 −3"), opening
 // to the diff in the Files tab's colours (`.diff-line`). Small diffs start open;
 // big ones start folded and, open, draw their first lines until asked for all.
 
@@ -24,10 +24,10 @@ export function DiffCard({ diff }: { diff: FileDiff }) {
   const [open, toggle] = useDisclosure(lines.length <= OPEN_LINES);
   return (
     <div className={`ac-diff${open ? " open" : ""}`}>
-      <div className="ac-diff-head">
+      <div className="tx-tool-line">
         <button
           type="button"
-          className="ac-diff-toggle"
+          className="tx-tool-toggle"
           aria-expanded={open}
           aria-label={open ? "Fold the diff" : "Show the diff"}
           onClick={toggle}
@@ -35,9 +35,15 @@ export function DiffCard({ diff }: { diff: FileDiff }) {
           <span className="tx-chev">
             <I.Chevron size={12} />
           </span>
-          <span className={`ac-change ${diff.change}`}>{CHANGE[diff.change]}</span>
+          <I.Pencil size={12} />
+          <span className="tx-tool-name">{CHANGE[diff.change]}</span>
         </button>
-        <FileLink workspaceId={workspaceId} path={resolvePath(diff.path, root)} root={root} />
+        <FileLink
+          workspaceId={workspaceId}
+          path={resolvePath(diff.path, root)}
+          root={root}
+          nameOnly={!open}
+        />
         <span className="ac-diff-stat">
           {added > 0 && <span className="add">+{added}</span>}
           {removed > 0 && <span className="del">−{removed}</span>}

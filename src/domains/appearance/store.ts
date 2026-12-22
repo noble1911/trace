@@ -1,7 +1,23 @@
 import { create } from "zustand";
 import type { ChatStyle } from "./chatStyle";
-import { type AppearancePrefs, DEFAULT_PREFS, loadPrefs, savePrefs, systemThemes } from "./prefs";
-import { type ColorScheme, resolveTheme, type ThemeId } from "./themes";
+import type { CustomTheme } from "./customThemes";
+import {
+  type AppearancePrefs,
+  DEFAULT_PREFS,
+  loadPrefs,
+  savePrefs,
+  systemThemes,
+  withoutTheme,
+  withTheme,
+} from "./prefs";
+import {
+  type ColorScheme,
+  type CustomThemeId,
+  resolveTheme,
+  type ThemeId,
+  type ThemeInfo,
+  themeOf,
+} from "./themes";
 import { stepScale, type ZoomStep } from "./zoom";
 
 // Appearance state: the user's persisted prefs plus the two OS preferences
@@ -28,7 +44,13 @@ interface AppearanceStore {
   update: (patch: Partial<AppearancePrefs>) => void;
   /** Change some of the Chat & transcript settings. */
   updateChat: (patch: Partial<ChatStyle>) => void;
-  /** Back to the defaults: every pref, or only the `keys` given (one group's). */
+  /** Add a theme the user made and use it, or save changes to one. */
+  saveTheme: (theme: CustomTheme) => void;
+  deleteTheme: (id: CustomThemeId) => void;
+  /**
+   * Back to the defaults: every pref, or only the `keys` given (one group's). The
+   * themes the user made are theirs, not a setting: a reset keeps them.
+   */
   reset: (keys?: readonly (keyof AppearancePrefs)[]) => void;
   setSystem: (scheme: ColorScheme, reducedMotion: boolean) => void;
   setAppliedScale: (scale: number) => void;
@@ -52,8 +74,21 @@ export const useAppearance = create<AppearanceStore>((set, get) => ({
   updateChat(patch) {
     get().update({ chat: { ...get().prefs.chat, ...patch } });
   },
+  saveTheme(theme) {
+    const prefs = withTheme(get().prefs, theme);
+    savePrefs(prefs);
+    set({ prefs });
+  },
+  deleteTheme(id) {
+    const prefs = withoutTheme(get().prefs, id);
+    savePrefs(prefs);
+    set({ prefs });
+  },
   reset(keys) {
-    const prefs = keys ? { ...get().prefs, ...pickDefaults(keys) } : DEFAULT_PREFS;
+    const was = get().prefs;
+    const prefs = keys
+      ? { ...was, ...pickDefaults(keys) }
+      : { ...DEFAULT_PREFS, customThemes: was.customThemes };
     savePrefs(prefs);
     set({ prefs });
   },
@@ -68,6 +103,25 @@ export const useAppearance = create<AppearanceStore>((set, get) => ({
 /** The theme in effect now ("system" resolved against the OS). */
 export function activeTheme(s: AppearanceStore = useAppearance.getState()): ThemeId {
   return resolveTheme(s.prefs.theme, s.systemScheme, systemThemes(s.prefs));
+}
+
+/** The theme in effect, whoever made it. Stable between changes, so it can be a selector. */
+export function activeThemeInfo(s: AppearanceStore = useAppearance.getState()): ThemeInfo {
+  return themeOf(activeTheme(s), s.prefs.customThemes);
+}
+
+/** The theme in effect as one the user made, or undefined for a built-in. */
+export function activeCustomTheme(
+  s: AppearanceStore = useAppearance.getState()
+): CustomTheme | undefined {
+  const id = activeTheme(s);
+  return s.prefs.customThemes.find((t) => t.id === id);
+}
+
+/** Changes whenever the active theme's colours do, an edit to the same theme included. */
+export function themePaintKey(s: AppearanceStore = useAppearance.getState()): string {
+  const custom = activeCustomTheme(s);
+  return custom ? [custom.id, ...Object.values(custom.colors)].join(",") : activeTheme(s);
 }
 
 /** The zoom shortcuts: step Interface size the way its control would. */

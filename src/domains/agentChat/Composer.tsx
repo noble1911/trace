@@ -3,13 +3,13 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { toast } from "@/app/toast";
 import { I } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
+import { useFitHeight } from "@/hooks/useFitHeight";
 import { isShortcut } from "@/platform/shortcuts";
 import { AgentOptionPickers } from "./AgentOptionPickers";
 import { AttachmentChips } from "./AttachmentChips";
@@ -81,13 +81,7 @@ export function Composer({
   const files = useAttachments(workspaceId);
   const slash = useSlash(text, setText, slashCommands, builtins, onBuiltin);
   // Fit the box to its text: all of it shows, however long (no inner scroll).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
+  useFitHeight(inputRef, text);
   // Text put here from elsewhere (the Plan tab), to edit and send yourself.
   const pending = useComposerFill((s) => s.pending[workspaceId]);
   useEffect(() => {

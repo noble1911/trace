@@ -9,10 +9,10 @@ import { useDisclosure } from "./hooks/useDisclosure";
 import type { ToolItem } from "./projection";
 import { ToolBody } from "./ToolBody";
 import { toolGlyph } from "./toolGlyph";
-import { summarizeTool } from "./toolSummary";
+import { summarizeTool, type ToolPhase, verbAt } from "./toolSummary";
 
-// One tool call as one line (what it did, to what) that unfolds to its input
-// and output. Its permission request sits under the line, its file changes as
+// One tool call as one quiet line ("Edited themes.css") that unfolds, in a card, to
+// its input and output. Its permission request sits under the line, its file changes as
 // diff cards below it. A call that starts a subagent is a `SubagentCard` instead.
 export function ToolCard({ item }: { item: ToolItem }) {
   const { workspaceId, root } = useChatView();
@@ -21,6 +21,11 @@ export function ToolCard({ item }: { item: ToolItem }) {
   const { call, approval, diffs } = item;
   const summary = summarizeTool(call.name, call.input);
   const Glyph = toolGlyph(call.name, summary.category);
+  const verb = verbAt(summary, phaseOf(item));
+  // An edit that went through is its diffs' own lines ("Edited themes.css +24 −3").
+  if (summary.category === "edit" && call.state === "completed" && !approval && diffs.length > 0) {
+    return diffs.map((d) => <DiffCard key={d.row.id} diff={d.diff} />);
+  }
   return (
     <div className={`ac-tool${open ? " open" : ""}${call.state === "failed" ? " failed" : ""}`}>
       <div className="tx-tool-line">
@@ -29,7 +34,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
             <I.Chevron size={12} />
           </span>
           <Glyph size={12} />
-          <span className="tx-tool-name">{summary.label}</span>
+          {verb && <span className="tx-tool-name">{verb}</span>}
           {!summary.path && summary.target && (
             <span className={`tx-tool-target${summary.isCode ? " code" : ""}`}>
               {summary.target}
@@ -37,7 +42,12 @@ export function ToolCard({ item }: { item: ToolItem }) {
           )}
         </button>
         {summary.path && (
-          <FileLink workspaceId={workspaceId} path={resolvePath(summary.path, root)} root={root} />
+          <FileLink
+            workspaceId={workspaceId}
+            path={resolvePath(summary.path, root)}
+            root={root}
+            nameOnly={!open}
+          />
         )}
         <ToolState item={item} />
       </div>
@@ -58,15 +68,26 @@ export function ToolCard({ item }: { item: ToolItem }) {
   );
 }
 
-/** A call's state at the end of its line: the agent-state light while it runs or asks, "Failed" if it failed. */
+function phaseOf({ call, approval }: ToolItem): ToolPhase {
+  if (call.state !== "running") return "done";
+  return approval && !approval.approval.resolution ? "asks" : "running";
+}
+
+/**
+ * A call's state after its line: "Needs you" while it asks, "Failed" if it failed, and
+ * only the spinner while it runs (the line already says "Running").
+ */
 function ToolState({ item }: { item: ToolItem }) {
-  const { state } = item.call;
-  if (state === "failed") return <span className="tx-tool-state error">Failed</span>;
-  if (state !== "running") return null;
-  const asks = item.approval && !item.approval.approval.resolution;
+  if (item.call.state === "failed") return <span className="tx-tool-state error">Failed</span>;
+  const phase = phaseOf(item);
+  if (phase === "done") return null;
   return (
     <span className="tx-tool-state">
-      <StatusLight light={asks ? "attention" : "working"} variant="word" />
+      {phase === "asks" ? (
+        <StatusLight light="attention" variant="word" />
+      ) : (
+        <StatusLight light="working" />
+      )}
     </span>
   );
 }

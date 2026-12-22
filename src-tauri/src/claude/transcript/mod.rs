@@ -6,9 +6,10 @@
 //! each read starts at the byte offset the last one stopped at and only parses
 //! whole lines, which keeps a poll of a long conversation cheap.
 //!
-//! Unlike `conversation_log` (a finished run's readable summary), this keeps tool
-//! calls with their inputs and results, slash commands and turn boundaries — what
-//! a transcript needs to show *what the agent did*, not just what it said.
+//! It keeps tool calls with their inputs and results, slash commands and turn
+//! boundaries — what a transcript needs to show *what the agent did*, not just what
+//! it said. A scheduled run's Conversation is read with it too
+//! (`schedule::conversation`).
 
 pub mod live;
 mod parse;

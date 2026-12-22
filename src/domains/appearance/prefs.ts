@@ -1,17 +1,17 @@
 import { type ChatStyle, DEFAULT_CHAT_STYLE, parseChatStyle } from "./chatStyle.ts";
+import { type CustomTheme, cssTheme, parseCustomThemes } from "./customThemes.ts";
 import { isTermSchemeChoice, type TermSchemeChoice } from "./terminalSchemes.ts";
 import {
   type AccentId,
-  type DarkThemeId,
+  type ColorScheme,
+  type CustomThemeId,
   DEFAULT_ACCENT,
   DEFAULT_SYSTEM_THEMES,
   isAccentId,
-  isDarkThemeId,
-  isLightThemeId,
-  isThemeChoice,
-  type LightThemeId,
   type SystemThemes,
+  THEMES,
   type ThemeChoice,
+  type ThemeId,
 } from "./themes.ts";
 
 // The persisted Appearance settings: their shape, defaults, and a validating
@@ -27,9 +27,11 @@ export type MotionPref = "system" | "reduce";
 export interface AppearancePrefs {
   theme: ThemeChoice;
   /** The theme "System" uses while the OS is light. */
-  lightTheme: LightThemeId;
+  lightTheme: ThemeId;
   /** The theme "System" uses while the OS is dark. */
-  darkTheme: DarkThemeId;
+  darkTheme: ThemeId;
+  /** Themes the user made, in the order they made them. A reset keeps them. */
+  customThemes: CustomTheme[];
   accent: AccentId;
   density: Density;
   /** A UI font family as typed ("" = Geist). */
@@ -56,6 +58,7 @@ export const DEFAULT_PREFS: AppearancePrefs = {
   theme: "dark",
   lightTheme: DEFAULT_SYSTEM_THEMES.light,
   darkTheme: DEFAULT_SYSTEM_THEMES.dark,
+  customThemes: [],
   accent: DEFAULT_ACCENT,
   density: "standard",
   uiFont: "",
@@ -87,10 +90,19 @@ const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 export function parsePrefs(raw: unknown): AppearancePrefs {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_PREFS;
+  const customThemes = parseCustomThemes(o.customThemes);
+  const themes = [...THEMES, ...customThemes];
+  const isTheme = (v: unknown): v is ThemeId => themes.some((t) => t.id === v);
+  const isChoice = (v: unknown): v is ThemeChoice => v === "system" || isTheme(v);
+  const isOf =
+    (scheme: ColorScheme) =>
+    (v: unknown): v is ThemeId =>
+      themes.some((t) => t.id === v && t.scheme === scheme);
   return {
-    theme: pick(o.theme, isThemeChoice, d.theme),
-    lightTheme: pick(o.lightTheme, isLightThemeId, d.lightTheme),
-    darkTheme: pick(o.darkTheme, isDarkThemeId, d.darkTheme),
+    theme: pick(o.theme, isChoice, d.theme),
+    lightTheme: pick(o.lightTheme, isOf("light"), d.lightTheme),
+    darkTheme: pick(o.darkTheme, isOf("dark"), d.darkTheme),
+    customThemes,
     accent: pick(o.accent, isAccentId, d.accent),
     density: pick(o.density, isDensity, d.density),
     uiFont: pick(o.uiFont, isString, d.uiFont).slice(0, 200),
@@ -107,6 +119,27 @@ export function parsePrefs(raw: unknown): AppearancePrefs {
 /** What "System" resolves to, from the prefs. */
 export function systemThemes(p: AppearancePrefs): SystemThemes {
   return { light: p.lightTheme, dark: p.darkTheme };
+}
+
+/** Add a theme and use it, or change one already there (which leaves the choice alone). */
+export function withTheme(p: AppearancePrefs, theme: CustomTheme): AppearancePrefs {
+  const isNew = !p.customThemes.some((t) => t.id === theme.id);
+  const customThemes = isNew
+    ? [...p.customThemes, theme]
+    : p.customThemes.map((t) => (t.id === theme.id ? theme : t));
+  // Re-validated: a theme edited from dark to light can't stay System's dark pick.
+  return parsePrefs({ ...p, customThemes, theme: isNew ? theme.id : p.theme });
+}
+
+/** Remove a theme; if it was the one in use, the built-in it was drawn over takes its place. */
+export function withoutTheme(p: AppearancePrefs, id: CustomThemeId): AppearancePrefs {
+  const gone = p.customThemes.find((t) => t.id === id);
+  if (!gone) return p;
+  return parsePrefs({
+    ...p,
+    customThemes: p.customThemes.filter((t) => t.id !== id),
+    theme: p.theme === id ? cssTheme(gone) : p.theme,
+  });
 }
 
 export function loadPrefs(): AppearancePrefs {

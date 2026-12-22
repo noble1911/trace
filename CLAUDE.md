@@ -72,7 +72,7 @@ src/
     ├── orchestrator/       # the assistant in the side panel
     ├── agentTools/         # the tools agents call on trace (board = the orchestrator's, + scheduled prompts)
     ├── sidebar/            # the rail's pages: order, show/hide, tracker-page rule (Settings → Sidebar)
-    ├── appearance/         # themes (CSS in styles/themes.css), accent, density, fonts, xterm schemes
+    ├── appearance/         # themes (CSS in styles/themes.css; the user's own in customThemes.ts), accent, density, fonts, xterm schemes
     ├── buddy/              # rail pixel buddy: mood from board/activity, Haiku speech; art is data (art/ART.md)
     └── settings/           # repos, agent defaults, integrations
 ```

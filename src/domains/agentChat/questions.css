@@ -1,6 +1,7 @@
-/* The agent's questions (`QuestionCard`), answered in place, and the card an
+/* The agent's questions (`QuestionCard`), answered in place, and the lines an
    answered set shrinks to. The card frame and its amber are `.ac-card.ac-ask`
-   (cards.css). */
+   (cards.css). Inside it nothing has an outline: what you can pick or type in is a
+   step off the card (`--fill-soft`), so it follows any theme, the user's own too. */
 
 /* Rhythm: 6px between a question's own rows (options, the typed answer), 8px under
    the question, 16px between questions, so each reads as a group of its own. */
@@ -16,7 +17,7 @@
   border: 0;
   min-width: 0;
 }
-/* The question: its topic chip and "Pick any" sit on the first line of a
+/* The question: its topic and "Pick any" sit on the first line of a
    question that wraps (baselines), and the text takes the room between them. */
 .ac-q-text {
   display: flex;
@@ -28,6 +29,7 @@
      it: without this the options sat right under the question. */
   margin-bottom: 8px;
   font-size: var(--text-body);
+  font-weight: 500;
   color: var(--fg-0);
 }
 .ac-q-text > .md {
@@ -37,49 +39,43 @@
 }
 .ac-q-header {
   flex-shrink: 0;
-  padding: 0 6px;
-  height: var(--control-h-xs);
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-label);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: var(--text-ui);
+  font-weight: 400;
   color: var(--fg-2);
 }
+/* The rows' fill reaches past the text column, so their marks line up with it. */
 .ac-q-options {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
+  margin-inline: -6px;
 }
-/* An option: the mark, then its label with the description flowing after it and
-   wrapping under the label. A control's height on one line; it grows with its
-   text. On the card's neutral surface, a step darker with its own border. The
-   18px line (5px padding each side, 1px border) makes one line exactly
-   `--control-h`, and centres the 14px mark on the first line. */
+/* An option: a plain row, filled while it's pointed at or picked. The mark, then its
+   label with the description flowing after it and wrapping under the label. A
+   control's height on one line; it grows with its text. The 18px line (6px padding
+   each side) makes one line exactly `--control-h`, and centres the 14px mark on the
+   first line. */
 .ac-q-option {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
   align-items: start;
   column-gap: 8px;
   min-height: var(--control-h);
-  padding: 5px 10px;
-  border: 1px solid var(--border);
+  padding: 6px;
   border-radius: var(--radius-sm);
-  background: var(--bg-0);
   font-size: var(--text-ui);
   line-height: 18px;
   color: var(--fg-1);
   text-align: left;
 }
-.ac-q-option:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
+.ac-q-option:hover:not(:disabled),
 .ac-q-option.on {
-  border-color: var(--c-accent);
-  background: var(--c-accent-bg);
+  background: var(--fill-soft);
   color: var(--fg-0);
+}
+.ac-q-option:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: -2px;
 }
 .ac-q-mark {
   display: inline-flex;
@@ -97,13 +93,14 @@
 .ac-q-option.on .ac-q-mark {
   border-color: var(--c-accent);
   background: var(--c-accent);
-  color: var(--on-bright);
+  /* The page's colour: pale on a light theme's deep accent, dark on a dark one's. */
+  color: var(--bg-0);
 }
 .ac-q-body {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* "(Recommended)" at the end of a label, as a quiet tag: `.ac-chip`'s shape, quieter. */
+/* "(Recommended)" at the end of a label, as a quiet tag. */
 .ac-q-rec {
   display: inline-block;
   margin-left: 6px;
@@ -123,9 +120,10 @@
 .ac-q-input {
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--border);
+  /* Outlined only while you type in it, as the composer is. */
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--bg-0);
+  background: var(--fill-soft);
   color: var(--fg-0);
   font: inherit;
   font-size: var(--text-ui);
@@ -134,33 +132,30 @@
   outline: none;
   border-color: var(--c-accent);
 }
+.ac-q-input::placeholder {
+  color: var(--fg-3);
+}
+
+/* An answered set: a quiet line each, what was asked then what you said. */
 .ac-answered {
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-ui);
 }
 .ac-answered-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px;
-  font-size: var(--text-ui);
+  gap: 0 8px;
 }
 .ac-answered-q {
   color: var(--fg-2);
 }
 .ac-answered-a {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.ac-chip {
-  display: inline-flex;
-  align-items: center;
-  height: var(--control-h-xs);
-  padding: 0 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--fg-0);
-  font-size: var(--text-meta);
 }
 
 /* Options with previews: the options, then the preview of the one pointed at,
@@ -194,7 +189,6 @@
   gap: 6px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-0);
 }

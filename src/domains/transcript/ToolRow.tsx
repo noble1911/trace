@@ -3,7 +3,7 @@ import { I } from "@/components/Icon";
 import { StatusLight } from "@/components/StatusLight";
 import { resolvePath } from "@/domains/agentChat/chatContext";
 import { toolGlyph } from "@/domains/agentChat/toolGlyph";
-import { summarizeTool } from "@/domains/agentChat/toolSummary";
+import { summarizeTool, verbAt } from "@/domains/agentChat/toolSummary";
 import { useAppearance } from "@/domains/appearance/store";
 import type { ToolStep } from "./blocks";
 import { FileLink } from "./FileLink";
@@ -29,6 +29,7 @@ export function ToolRow({ step, workspaceId, root, isLive }: ToolRowProps) {
   const Glyph = toolGlyph(call.name, summary.category);
   const failed = result?.isError ?? false;
   const pending = !result;
+  const verb = verbAt(summary, pending && isLive ? "running" : "done");
   return (
     <div className={`tx-tool${open ? " open" : ""}${failed ? " failed" : ""}`}>
       <div className="tx-tool-line">
@@ -42,7 +43,7 @@ export function ToolRow({ step, workspaceId, root, isLive }: ToolRowProps) {
             <I.Chevron size={12} />
           </span>
           <Glyph size={12} />
-          <span className="tx-tool-name">{summary.label}</span>
+          {verb && <span className="tx-tool-name">{verb}</span>}
           {!summary.path && summary.target && (
             <span className={`tx-tool-target${summary.isCode ? " code" : ""}`}>
               {summary.target}
@@ -50,12 +51,17 @@ export function ToolRow({ step, workspaceId, root, isLive }: ToolRowProps) {
           )}
         </button>
         {summary.path && (
-          <FileLink workspaceId={workspaceId} path={resolvePath(summary.path, root)} root={root} />
+          <FileLink
+            workspaceId={workspaceId}
+            path={resolvePath(summary.path, root)}
+            root={root}
+            nameOnly={!open}
+          />
         )}
         {failed && <span className="tx-tool-state error">Failed</span>}
         {pending && isLive && (
           <span className="tx-tool-state">
-            <StatusLight light="working" variant="word" />
+            <StatusLight light="working" />
           </span>
         )}
       </div>

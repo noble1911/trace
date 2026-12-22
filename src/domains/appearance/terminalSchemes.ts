@@ -1,5 +1,6 @@
 import type { ITheme } from "@xterm/xterm";
-import type { ThemeId } from "./themes";
+import type { CustomTheme } from "./customThemes";
+import type { BuiltinThemeId, ThemeId } from "./themes";
 
 // Terminal colour schemes. xterm paints to a canvas and can't read CSS
 // variables, so these are literal colours — the one place outside the
@@ -10,7 +11,7 @@ import type { ThemeId } from "./themes";
 // is a mid grey and "bright white" near-black, or text a CLI prints in white
 // would vanish.
 
-export type TermSchemeId = ThemeId | "contrast";
+export type TermSchemeId = BuiltinThemeId | "contrast";
 /** The setting: follow the app theme, or a fixed scheme. */
 export type TermSchemeChoice = "match" | TermSchemeId;
 
@@ -110,6 +111,33 @@ export const TERM_SCHEMES: TermScheme[] = [
     },
   },
   {
+    id: "charcoal",
+    label: "Charcoal",
+    theme: {
+      background: "#181818",
+      foreground: "#e6e6e6",
+      cursor: "#e6e6e6",
+      cursorAccent: "#181818",
+      selectionBackground: "#444444",
+      black: "#3a3a3a",
+      red: "#f07178",
+      green: "#8ccf7e",
+      yellow: "#e5c76b",
+      blue: "#71a9f5",
+      magenta: "#c792ea",
+      cyan: "#6fd0d5",
+      white: "#cccccc",
+      brightBlack: "#7a7a7a",
+      brightRed: "#ff8f95",
+      brightGreen: "#a8e39b",
+      brightYellow: "#f3d98b",
+      brightBlue: "#97c3ff",
+      brightMagenta: "#dab0f7",
+      brightCyan: "#92e4e8",
+      brightWhite: "#f5f5f5",
+    },
+  },
+  {
     id: "contrast",
     label: "High contrast",
     theme: {
@@ -142,8 +170,36 @@ export function isTermSchemeChoice(v: unknown): v is TermSchemeChoice {
   return v === "match" || TERM_SCHEMES.some((s) => s.id === v);
 }
 
-/** The scheme a terminal should use under the current app theme. */
-export function resolveTermScheme(choice: TermSchemeChoice, theme: ThemeId): TermScheme {
-  const id = choice === "match" ? theme : choice;
-  return TERM_SCHEMES.find((s) => s.id === id) ?? TERM_SCHEMES[0];
+const schemeById = (id: TermSchemeId): TermScheme =>
+  TERM_SCHEMES.find((s) => s.id === id) ?? TERM_SCHEMES[0];
+
+/**
+ * The scheme a terminal should use under the current app theme. For a theme the user
+ * made, "Match theme" is its own background and text over the ANSI colours of the
+ * built-in tuned for that kind of background.
+ */
+export function resolveTermScheme(
+  choice: TermSchemeChoice,
+  theme: ThemeId,
+  customs: readonly CustomTheme[]
+): TermScheme {
+  if (choice !== "match") return schemeById(choice);
+  const custom = customs.find((t) => t.id === theme);
+  if (!custom) return schemeById(theme as BuiltinThemeId);
+  const { colors, scheme } = custom;
+  const base = schemeById(scheme === "light" ? "light" : "charcoal");
+  // As the built-ins do: a light theme's terminal is its card colour, a dark one's the page.
+  const background = scheme === "light" ? colors.bg2 : colors.bg0;
+  return {
+    ...base,
+    label: custom.label,
+    theme: {
+      ...base.theme,
+      background,
+      foreground: colors.fg1,
+      cursor: colors.fg1,
+      cursorAccent: background,
+      selectionBackground: colors.borderStrong,
+    },
+  };
 }

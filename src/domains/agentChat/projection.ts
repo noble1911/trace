@@ -1,3 +1,4 @@
+import { isImageView } from "./imageViews.ts";
 import {
   finishThread,
   isLauncher,
@@ -259,8 +260,9 @@ export function isPending(item: ChatItem): boolean {
 function isFoldable(item: ChatItem): boolean {
   if (isPending(item)) return false;
   if (item.type === "status") return item.status.tone !== "error";
-  // A subagent's card is its one stable summary: it stays put, folded or not.
-  if (item.type === "tool") return item.subagent === null;
+  // A subagent's card is its one stable summary: it stays put, folded or not. So do the
+  // images the agent looked at, which come together in one strip once the rest folds.
+  if (item.type === "tool") return item.subagent === null && !isImageView(item);
   // Your words and system notes stay; the agent's interim words and thinking fold.
   if (item.type === "message")
     return item.message.role === "assistant" || item.message.role === "reasoning";

@@ -10,7 +10,7 @@ import type { Question, QuestionSet } from "./types";
 
 // The agent asks you something, answered in place: each question's options
 // (one, or several when it's multi-select), and a typed answer where allowed.
-// Answered, it shows what you said.
+// Answered, it shrinks to a line per question with what you said.
 
 type Picks = Record<string, string[]>;
 
@@ -110,18 +110,14 @@ function Answered({ set }: { set: QuestionSet }) {
     );
   }
   return (
-    <div className="ac-card ac-answered">
+    <div className="ac-answered">
       {set.questions.map((q) => (
         <div key={q.id} className="ac-answered-row">
           <span className="ac-answered-q">
             <ChatMarkdown text={q.text} inline />
           </span>
           <span className="ac-answered-a">
-            {(answers[q.id] ?? []).map((a) => (
-              <span key={a} className="ac-chip">
-                {splitRecommended(a).label}
-              </span>
-            ))}
+            {(answers[q.id] ?? []).map((a) => splitRecommended(a).label).join(", ")}
           </span>
         </div>
       ))}

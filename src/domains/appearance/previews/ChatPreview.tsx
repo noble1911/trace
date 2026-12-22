@@ -31,8 +31,8 @@ export default t;
 \`\`\``;
 
 const CALLS = [
-  { glyph: I.File, name: "Read", target: "src/styles/tokens.css" },
-  { glyph: I.Pencil, name: "Edit", target: "src/styles/themes.css" },
+  { glyph: I.File, name: "Read", target: "tokens.css" },
+  { glyph: I.Pencil, name: "Edited", target: "themes.css" },
   { glyph: I.Terminal, name: "Ran", target: "npm test" },
 ];
 
@@ -53,7 +53,7 @@ function ToolActivity({ tools }: { tools: ChatStyle["tools"] }) {
             <I.Chevron size={12} />
           </span>
           <span className="ac-fold-sentence">Read a file, edited a file and ran a command</span>
-          <span className="tx-run-count">3</span>
+          <span className="tx-run-count">3 steps</span>
         </button>
       </div>
       {open &&

@@ -1,25 +1,19 @@
 import { useEffect, useState } from "react";
-import { I } from "@/components/Icon";
-import { Markdown } from "@/components/Markdown";
-import { runConversation } from "@/ipc/schedules";
-import type { ConversationEntry, ScheduleRun } from "./types";
+import { useAgentLight } from "@/domains/live/store";
+import { TranscriptList } from "@/domains/transcript/TranscriptList";
+import { type RunConversation as Conversation, runConversation } from "@/ipc/schedules";
+import { runWorkspaceId } from "./ids";
+import type { ScheduleRun } from "./types";
 
-/** Clock time of an entry, when Claude recorded one. */
-function timeOf(at?: string | null): string {
-  if (!at) return "";
-  const d = new Date(at);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
-// A run's turns, read from Claude's own conversation file. This is the readable
-// view: the PTY recording can only replay the TUI's final screen (its alternate
-// screen has no scrollback), so long runs were unreadable there.
+// A run's turns, read from Claude's own conversation file and drawn as the Transcript
+// view draws an agent's. This is the readable view: the PTY recording can only replay
+// the TUI's final screen (its alternate screen has no scrollback), so long runs were
+// unreadable there.
 export function RunConversation({ run }: { run: ScheduleRun }) {
-  const [entries, setEntries] = useState<ConversationEntry[] | null>(null);
+  const ws = runWorkspaceId(run.id);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showTools, setShowTools] = useState(false);
+  const working = useAgentLight(ws) === "working" && run.status === "running";
   // Re-read as a live run progresses: each turn (and its background tasks
   // reporting back) appends to the file.
   const revision = `${run.status}:${run.backgroundTasks}:${run.wakesAt}:${run.summary.length}`;
@@ -32,7 +26,7 @@ export function RunConversation({ run }: { run: ScheduleRun }) {
     runConversation(run.id)
       .then((loaded) => {
         if (cancelled) return;
-        setEntries(loaded);
+        setConversation(loaded);
         setError(null);
       })
       .catch((err) => {
@@ -53,37 +47,13 @@ export function RunConversation({ run }: { run: ScheduleRun }) {
       </div>
     );
   }
-  if (!entries) return <div className="sched-log-loading">Reading the conversation…</div>;
-
-  const toolCount = entries.filter((e) => e.kind === "tool").length;
-  const shown = showTools ? entries : entries.filter((e) => e.kind !== "tool");
-
+  if (!conversation) return <div className="sched-log-loading">Reading the conversation…</div>;
   return (
-    <div className="sched-log">
-      {toolCount > 0 && (
-        <button type="button" className="sched-log-toggle" onClick={() => setShowTools((v) => !v)}>
-          <I.Chevron size={12} /> {showTools ? "Hide" : "Show"} {toolCount} tool call
-          {toolCount === 1 ? "" : "s"}
-        </button>
-      )}
-      {shown.map((entry, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: log entries are positional and never reordered
-        <div key={i} className={`sched-log-entry ${entry.kind}`}>
-          <span className="sched-log-when">{timeOf(entry.at)}</span>
-          <div className="sched-log-body">
-            {entry.kind === "reply" ? (
-              <Markdown text={entry.text} />
-            ) : entry.kind === "tool" ? (
-              <span className="sched-log-tool">
-                <span className="name">{entry.tool}</span>
-                {entry.text}
-              </span>
-            ) : (
-              <span className="sched-log-text">{entry.text}</span>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
+    <TranscriptList
+      workspaceId={ws}
+      items={conversation.items}
+      root={conversation.cwd}
+      working={working}
+    />
   );
 }

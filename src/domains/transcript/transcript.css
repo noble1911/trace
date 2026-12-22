@@ -62,11 +62,10 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  max-width: 80%;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-2);
+  max-width: 72%;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--fill-soft);
   color: var(--fg-0);
   /* Its text is prose (`.md.prose`, which sizes itself); a command and "Show
      more" take the prose's leading. */
@@ -138,14 +137,36 @@
   color: var(--fg-3);
 }
 
-/* Tool runs: one bordered block per run, one line per call. */
-.tx-run {
-  border: 1px solid var(--border-faint);
+/* What the agent did reads as quiet lines between its words: a call, a run of them, a
+   diff or the images it viewed has no box until it's opened, when it becomes a card.
+   The card's edge hangs in the column's margin, so a line's glyph sits level with the
+   prose and opening one moves nothing sideways. (`.ac-turn` clips what it paints,
+   so it's widened by the same amount in chat.css.) */
+.tx-run,
+.ac-tool,
+.ac-diff,
+.ac-fold,
+.ac-images {
+  border: 1px solid transparent;
   border-radius: var(--radius);
+}
+:is(.tx-col, .ac-turn) > :is(.tx-run, .ac-tool, .ac-diff, .ac-fold, .ac-images) {
+  margin-inline: -11px;
+}
+.tx-run.multi.open,
+.tx-run:has(> .tx-tool.open),
+.ac-tool.open,
+.ac-diff.open {
+  border-color: var(--border-faint);
   background: var(--bg-1);
+}
+/* Lines one after another sit close, as a list. */
+:is(.ac-tool, .ac-diff, .ac-fold):not(.open) + :is(.ac-tool, .ac-diff):not(.open) {
+  margin-top: -10px;
 }
 .tx-run-head,
 .tx-tool-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -165,13 +186,14 @@
   color: var(--fg-0);
 }
 .tx-run-sentence {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tx-run-count {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: var(--text-label);
   color: var(--fg-3);
@@ -187,6 +209,29 @@
   color: var(--fg-3);
   transition: transform 0.12s ease;
 }
+/* A call's glyph gives its place to the chevron while you point at the line, reach it
+   from the keyboard, or have it open: one mark at a time, and nothing shifts. */
+.tx-tool-toggle > .tx-chev {
+  position: absolute;
+  left: 10px;
+  opacity: 0;
+}
+.tx-run.multi .tx-tool-toggle > .tx-chev {
+  left: 20px;
+}
+.tx-tool-toggle > svg {
+  flex-shrink: 0;
+}
+.tx-tool-line:hover > .tx-tool-toggle > .tx-chev,
+.tx-tool-toggle:focus-visible > .tx-chev,
+.tx-tool-toggle[aria-expanded="true"] > .tx-chev {
+  opacity: 1;
+}
+.tx-tool-line:hover > .tx-tool-toggle > svg,
+.tx-tool-toggle:focus-visible > svg,
+.tx-tool-toggle[aria-expanded="true"] > svg {
+  opacity: 0;
+}
 .tx-run.open > .tx-run-head .tx-chev,
 .tx-tool.open > .tx-tool-line .tx-chev {
   transform: rotate(90deg);
@@ -200,38 +245,40 @@
   gap: 6px;
   min-width: 0;
   padding-right: 10px;
+  color: var(--fg-2);
 }
 .tx-tool-toggle {
-  flex: 0 0 auto;
-}
-.tx-tool-toggle:has(.tx-tool-target) {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 .tx-tool-name {
-  color: var(--fg-1);
-  font-weight: 500;
+  flex-shrink: 0;
   white-space: nowrap;
 }
+/* A verb and what follows it are one phrase, set closer than the glyph. */
+.tx-tool-name + .tx-tool-target {
+  margin-left: -3px;
+}
 .tx-tool-target {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-2);
 }
 .tx-tool-target.code {
   font-family: var(--font-mono);
   font-size: var(--text-meta);
 }
 .tx-tool-state {
-  margin-left: auto;
   flex-shrink: 0;
   font-size: var(--text-meta);
   color: var(--fg-3);
 }
 .tx-tool-state.error {
   color: var(--c-danger);
+}
+/* The verb and its file read as one phrase. */
+.tx-tool-toggle:has(+ .tx-file) {
+  padding-right: 0;
 }
 .tx-file {
   min-width: 0;
@@ -247,7 +294,7 @@
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: var(--text-meta);
-  color: var(--fg-1);
+  color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;

@@ -16,6 +16,7 @@
 //!   `wakeup` spots a turn that ended by scheduling its own next check-in.
 //! - `transcript`: a finished run's PTY bytes on disk, replayable after restart
 //!   (a chat run's journal is kept under its workspace id instead).
+//! - `conversation`: a run's turns, read from Claude's own file.
 //! - `template`: `{date}`-style variables substituted into the prompt.
 //! - `handoff`: continuing a finished run as an exploratory session.
 //! - `share`: exporting prompts to a portable file and importing them, paused.
@@ -23,6 +24,7 @@
 
 pub mod activity;
 pub mod completion;
+pub mod conversation;
 pub mod cron;
 pub mod handoff;
 pub mod model;

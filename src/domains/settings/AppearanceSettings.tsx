@@ -52,7 +52,7 @@ export function AppearanceSettings() {
       <div className="ap-reset">
         <InlineConfirm
           label="Reset appearance"
-          message="Reset every appearance setting, the terminal's font, size, line height and scrollback included?"
+          message="Reset every appearance setting, the terminal's font, size, line height and scrollback included? Themes you made are kept."
           confirmLabel="Reset"
           onConfirm={resetAll}
         />

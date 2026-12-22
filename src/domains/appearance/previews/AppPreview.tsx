@@ -1,7 +1,7 @@
 import { I } from "@/components/Icon";
 import { StatusLight } from "@/components/StatusLight";
-import { activeTheme, useAppearance } from "../store";
-import { accentOf, themeLabel } from "../themes";
+import { activeThemeInfo, useAppearance } from "../store";
+import { accentOf } from "../themes";
 import { PreviewFrame } from "./PreviewFrame";
 
 // Settings → Appearance → Theme: a miniature trace window — title bar, rail,
@@ -22,17 +22,18 @@ const ROWS = [
 
 export function AppPreview() {
   const choice = useAppearance((s) => s.prefs.theme);
-  const theme = useAppearance(activeTheme);
+  const theme = useAppearance((s) => activeThemeInfo(s).label);
   const accent = useAppearance((s) => accentOf(s.prefs.accent).label);
-  const name = choice === "system" ? `System: ${themeLabel(theme)}` : themeLabel(theme);
+  const name = choice === "system" ? `System: ${theme}` : theme;
   return (
     <PreviewFrame kind="theme" caption={`${name} · ${accent}`}>
-      <Window />
+      <AppWindow />
     </PreviewFrame>
   );
 }
 
-function Window() {
+/** The miniature on its own, for a preview that brings its own theme (the theme editor). */
+export function AppWindow() {
   return (
     <div className="ap-win">
       <div className="ap-win-title">
