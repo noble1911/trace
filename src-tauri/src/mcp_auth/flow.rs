@@ -32,7 +32,7 @@ pub const NEEDS_CLIENT: &str = "needs-client-id";
 
 /// The client to log in as: the one the user gave, else a new registration
 /// where the server takes them (one from before may be forgotten there, which
-/// only its own page would say), else one that has worked, or a known one.
+/// only its own page would say), else [`unregistered`].
 /// Nothing is saved yet: a login that fails on the server's page never comes
 /// back to say so, and a wrong client ID kept would be used on every retry.
 fn client(d: &oauth::Discovered, given: Option<&str>) -> Result<Client, String> {
@@ -46,8 +46,21 @@ fn client(d: &oauth::Discovered, given: Option<&str>) -> Result<Client, String> 
     if let Some(endpoint) = d.registration_endpoint.as_deref() {
         return oauth::register(endpoint).or_else(|why| before.ok_or(why));
     }
+    unregistered(d, before)
+}
+
+/// The client at a server that can't register trace: one that has worked
+/// there, else trace's own public file if the server reads those, else a known
+/// one. None of them: the user is asked for an ID.
+fn unregistered(d: &oauth::Discovered, before: Option<Client>) -> Result<Client, String> {
     if let Some(c) = before {
         return Ok(c);
+    }
+    if d.reads_client_files {
+        return Ok(Client {
+            client_id: oauth::CLIENT_FILE_URL.to_string(),
+            client_secret: None,
+        });
     }
     let known = KNOWN_CLIENTS
         .iter()
@@ -199,5 +212,46 @@ fn wait_for_code(
             "Logged in. You can close this tab and go back to trace.",
         ));
         return Ok(code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn server(reads_client_files: bool) -> oauth::Discovered {
+        oauth::Discovered {
+            resource: "https://example.com/mcp".into(),
+            issuer: "https://example.com".into(),
+            authorization_endpoint: "https://example.com/authorize".into(),
+            token_endpoint: "https://example.com/token".into(),
+            registration_endpoint: None,
+            reads_client_files,
+            scopes: vec![],
+        }
+    }
+
+    #[test]
+    fn a_client_id_is_only_asked_for_when_trace_has_none_to_use() {
+        let id = |reads, before| unregistered(&server(reads), before).map(|c| c.client_id);
+        assert_eq!(id(false, None), Err(NEEDS_CLIENT.to_string()));
+        assert_eq!(id(true, None), Ok(oauth::CLIENT_FILE_URL.to_string()));
+        let worked = Client {
+            client_id: "worked".into(),
+            client_secret: None,
+        };
+        assert_eq!(id(true, Some(worked)), Ok("worked".to_string()));
+    }
+
+    /// Servers compare these to the letter, so the published file and the app
+    /// must agree.
+    #[test]
+    fn the_published_client_file_describes_this_app() {
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../../../site/oauth-client.json")).expect("json");
+        assert_eq!(file["client_id"], oauth::CLIENT_FILE_URL);
+        assert_eq!(file["redirect_uris"][0], oauth::REDIRECT_URI);
+        assert_eq!(file["token_endpoint_auth_method"], "none");
+        assert!(file.get("client_secret").is_none());
     }
 }

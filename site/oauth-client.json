@@ -1,0 +1,11 @@
+{
+  "client_id": "https://noble1911.github.io/trace/oauth-client.json",
+  "client_name": "trace",
+  "client_uri": "https://noble1911.github.io/trace/",
+  "logo_uri": "https://noble1911.github.io/trace/assets/icon-256.png",
+  "redirect_uris": ["http://127.0.0.1:47321/callback", "http://127.0.0.1/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "application_type": "native",
+  "token_endpoint_auth_method": "none"
+}
