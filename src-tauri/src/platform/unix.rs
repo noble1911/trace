@@ -7,6 +7,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::time::{Duration, Instant};
 
 use super::ports::{AgentBridge, PrivateFiles, ProcessGroup};
 use super::Os;
@@ -44,6 +45,29 @@ pub fn is_alive(pid: u32) -> bool {
         return false;
     };
     unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// How long an orphan gets to finish up (Claude ends its own shells) before SIGKILL.
+const ORPHAN_GRACE: Duration = Duration::from_secs(2);
+
+/// Ask `pid` to end, then make it.
+pub fn end_orphan(pid: u32) {
+    // 0 and negative ids would signal whole groups.
+    let Some(target) = libc::pid_t::try_from(pid).ok().filter(|p| *p > 1) else {
+        return;
+    };
+    for signal in [libc::SIGTERM, libc::SIGKILL] {
+        unsafe {
+            libc::kill(target, signal);
+        }
+        let deadline = Instant::now() + ORPHAN_GRACE;
+        while Instant::now() < deadline {
+            if !is_alive(pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
 }
 
 /// Start `command` as the leader of a new process group (its pgid = its pid).

@@ -73,6 +73,8 @@ pub fn start(app: &AppHandle, state: &AppState, mut req: StartRequest) -> Result
         extra_args: req.extra_args.clone(),
         started_at: 0,
         pid: None,
+        born: None,
+        owner: None,
         busy: prompt.is_some(),
         transport: Transport::Chat,
     };

@@ -7,6 +7,7 @@ use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
 use windows_sys::Win32::System::Threading::{
@@ -44,6 +45,23 @@ impl ProcessHost for Os {
             let ok = GetExitCodeProcess(handle, &mut code) != 0;
             CloseHandle(handle);
             ok && code == STILL_ACTIVE as u32
+        }
+    }
+
+    fn started_at(pid: u32) -> Option<u64> {
+        windows_job::started_at(pid)
+    }
+
+    fn end_with_trace(pid: u32) {
+        windows_job::end_with_trace(pid);
+    }
+
+    /// `taskkill /F` returns before the process has quite gone.
+    fn end_orphan(pid: u32) {
+        Self::stop_tree(pid);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Self::is_alive(pid) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
         }
     }
 

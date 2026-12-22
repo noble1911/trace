@@ -80,6 +80,8 @@ fn wake_spec() -> AgentLaunch {
         extra_args: Vec::new(),
         started_at: 0,
         pid: None,
+        born: None,
+        owner: None,
         busy: false,
         transport: Default::default(),
     }

@@ -23,6 +23,21 @@ pub trait ProcessHost {
     /// running trace, so a wrong "alive" hides an interrupted agent.
     fn is_alive(pid: u32) -> bool;
 
+    /// When `pid` started, in whatever unit the OS keeps: only ever compared with
+    /// another reading for the same pid, to tell a process from a later one that
+    /// was given its number. `None` if it can't be read (it's gone, say).
+    fn started_at(pid: u32) -> Option<u64>;
+
+    /// Make the process `pid`, just spawned, end when trace does, however trace
+    /// ends. Best effort, and only Windows has a way: elsewhere a terminal agent is
+    /// hung up with its PTY, and a chat agent that outlives a crash is ended at the
+    /// next launch (`interrupted::orphans`).
+    fn end_with_trace(pid: u32);
+
+    /// End an agent left behind by a trace that's gone, waiting briefly for it.
+    /// Unlike [`Self::stop_tree`], nothing else (a PTY, a `Child`) will do it.
+    fn end_orphan(pid: u32);
+
     /// Stop what an agent started as well as the agent. A Unix PTY hangs up its whole
     /// session when it closes, but a Windows pseudo console leaves descendants running.
     fn stop_tree(pid: u32);

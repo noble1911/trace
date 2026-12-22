@@ -18,6 +18,25 @@ impl ProcessHost for Os {
         unix::is_alive(pid)
     }
 
+    fn started_at(pid: u32) -> Option<u64> {
+        let pid = libc::c_int::try_from(pid).ok()?;
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        // SAFETY: `info` is plain data the call fills, and is only read if it filled it all.
+        let info = unsafe {
+            let mut info: libc::proc_bsdinfo = std::mem::zeroed();
+            let buffer = std::ptr::addr_of_mut!(info).cast();
+            let read = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, buffer, size);
+            (read == size).then_some(info)?
+        };
+        Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+    }
+
+    fn end_with_trace(_pid: u32) {}
+
+    fn end_orphan(pid: u32) {
+        unix::end_orphan(pid);
+    }
+
     /// Closing the PTY hangs up the agent's whole session.
     fn stop_tree(_pid: u32) {}
 

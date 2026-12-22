@@ -215,6 +215,9 @@ fn run_in_pty(
     // Close the parent's copy of the slave fd so the reader sees EOF on exit.
     drop(pair.slave);
     let pid = child.process_id();
+    if let Some(pid) = pid {
+        Os::end_with_trace(pid);
+    }
 
     let mut reader = pair
         .master

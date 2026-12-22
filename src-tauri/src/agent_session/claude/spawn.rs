@@ -9,7 +9,7 @@ use crate::agent_session::LaunchSpec;
 use crate::claude::conversations::claude_session_ids;
 use crate::claude::discovery::find_cli_with_env;
 use crate::claude::env::{build_effective_cli_env, MODEL_OVERRIDE_ENV_PREFIXES};
-use crate::platform::ports::ToolLocator;
+use crate::platform::ports::{ProcessHost, ToolLocator};
 use crate::platform::Os;
 
 /// The flags that make `claude` a structured, long-lived peer rather than a TUI.
@@ -99,8 +99,11 @@ pub(super) fn spawn(spec: &LaunchSpec) -> Result<Child, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    cmd.spawn()
-        .map_err(|e| format!("Couldn't start claude: {e}"))
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Couldn't start claude: {e}"))?;
+    Os::end_with_trace(child.id());
+    Ok(child)
 }
 
 #[cfg(test)]
