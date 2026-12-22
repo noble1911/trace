@@ -25,6 +25,21 @@ export async function stopAndWait(workspaceId: string): Promise<void> {
 }
 
 /**
+ * What the Stop button does, for a caller with no agent view open (a Fleet or Inbox
+ * row, an agent's tool). Throws when the agent is still there, so it isn't shown as
+ * stopped.
+ */
+export async function stopFromOutside(workspaceId: string): Promise<void> {
+  await stopAndWait(workspaceId).catch(async () => {
+    await stopAgent(workspaceId);
+    if (await agentRunning(workspaceId)) throw new Error("it didn't stop");
+  });
+  const board = useBoardStore.getState();
+  board.setAgentRunning(workspaceId, false);
+  board.clearOutput(workspaceId);
+}
+
+/**
  * Why the agent can't move to `to` right now, or null when it can. Only an idle
  * agent moves: one mid-turn would lose the turn, and a prompt it's waiting on
  * would be cut off.

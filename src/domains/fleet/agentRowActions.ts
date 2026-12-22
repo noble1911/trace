@@ -1,7 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { toast } from "@/app/toast";
 import { I } from "@/components/Icon";
 import type { RowAction, RowActionSection } from "@/components/useRowMenu";
 import { editorItems } from "@/domains/agent/editorItems";
+import { stopFromOutside } from "@/domains/agentChat/switch";
 import type { LiveEntry } from "@/domains/live/entries";
 import { useSessionsStore } from "@/domains/sessions/store";
 
@@ -19,7 +21,9 @@ interface AgentRowActionsArgs {
  * right-click: open it, its PR, and its worktree's "Open in …" editors, the same items
  * as its detail's ⋯ (`editorItems`). A scheduled run has no worktree of its own here,
  * and a sandbox session's files aren't on this computer, so neither gets editors.
- * Answering and stopping stay in the agent's detail (and the Inbox's answer pane).
+ * Stop is here as well as in the agent's detail: a ticket that has left its board has
+ * no detail to open, and its agent would be on Fleet for good. A scheduled run is
+ * stopped from its prompt's page. Answering stays in the detail and the Inbox's pane.
  */
 export function useAgentRowActions({
   entry,
@@ -42,6 +46,14 @@ export function useAgentRowActions({
         },
       ]
     : [];
+  const stop: RowAction = {
+    id: "stop",
+    label: "Stop agent",
+    onSelect: () =>
+      void stopFromOutside(entry.id).catch((e) =>
+        toast.error(`Couldn't stop ${entry.title}: ${String(e)}`)
+      ),
+  };
   return [
     { items: main },
     { items: links },
@@ -49,5 +61,6 @@ export function useAgentRowActions({
       title: session?.folder ? "Folder" : "Worktree",
       items: worktree ? editorItems(worktree) : [],
     },
+    { items: entry.source === "scheduled" ? [] : [stop] },
   ];
 }

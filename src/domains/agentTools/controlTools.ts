@@ -1,10 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { activity } from "@/domains/activity/store";
 import { runsAsChat } from "@/domains/agentChat/deliver";
-import { stopAndWait } from "@/domains/agentChat/switch";
-import { useBoardStore } from "@/domains/board/store";
+import { stopFromOutside } from "@/domains/agentChat/switch";
 import { useSessionsStore } from "@/domains/sessions/store";
-import { agentRunning, sendAgentInput, stopAgent } from "@/ipc/agent";
+import { sendAgentInput } from "@/ipc/agent";
 import { interruptChatAgent } from "@/ipc/agentChat";
 import { need } from "./args";
 import {
@@ -80,18 +79,6 @@ async function interrupt(id: string): Promise<void> {
   else await sendAgentInput(id, "\x1b");
 }
 
-async function stop(id: string): Promise<void> {
-  // What the Stop button does (`useAgentRun`), except that a stop that fails is
-  // reported rather than shown as stopped.
-  await stopAndWait(id).catch(async () => {
-    await stopAgent(id);
-    if (await agentRunning(id)) throw new Error("it didn't stop");
-  });
-  const board = useBoardStore.getState();
-  board.setAgentRunning(id, false);
-  board.clearOutput(id);
-}
-
 /** Run interrupt_session / stop_session / remove_session for the agent `caller`. Throws on refusal. */
 export async function runControlTool(
   name: string,
@@ -117,7 +104,7 @@ async function act(target: ControlTarget, action: "stop" | "interrupt", caller: 
   let done = 0;
   for (const id of ids) {
     try {
-      await (action === "stop" ? stop(id) : interrupt(id));
+      await (action === "stop" ? stopFromOutside(id) : interrupt(id));
       done += 1;
     } catch (e) {
       const own = target.kind === "session" ? target.session.id : target.key;
