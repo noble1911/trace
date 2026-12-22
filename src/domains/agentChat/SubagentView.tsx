@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { type ChatView, ChatViewContext } from "./chatContext";
+import { DrawnItems } from "./DrawnItems";
 import { useChat } from "./hooks/useChat";
 import { useFollowScroll } from "./hooks/useFollowScroll";
 import { useJournalFeed } from "./hooks/useJournalFeed";
 import { useWorkspaceRoot } from "./hooks/useWorkspaceRoot";
-import { ItemView } from "./ItemView";
 import { LatestButton } from "./LatestButton";
 import { SubagentBar } from "./SubagentBar";
 import { useAgentChatStore } from "./store";
@@ -72,9 +72,7 @@ function Thread({ workspaceId, thread }: { workspaceId: string; thread: Subagent
                 <ChatMarkdown text={thread.brief} />
               </div>
             )}
-            {items.map((item) => (
-              <ItemView key={item.row.id} item={item} />
-            ))}
+            <DrawnItems items={items} />
             {items.length === 0 && running && (
               <div className="tx-notice">Starting… its calls and messages show up here.</div>
             )}

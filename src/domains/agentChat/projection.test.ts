@@ -160,11 +160,20 @@ describe("buildTurns", () => {
     const turns = buildTurns(FIXTURE_ROWS);
     assert.deepEqual(
       turns.map((t) => t.state),
-      ["completed", "completed", "completed", "interrupted", "failed", "completed", "open"]
+      [
+        "completed",
+        "completed",
+        "completed",
+        "completed",
+        "interrupted",
+        "failed",
+        "completed",
+        "open",
+      ]
     );
     assert.ok(turns[1].folded.length > 5);
-    assert.ok(turns[4].shown.some((i) => i.type === "status"));
-    const live = turns[6];
+    assert.ok(turns[5].shown.some((i) => i.type === "status"));
+    const live = turns[7];
     assert.ok(live.items.some((i) => i.type === "question" && isPending(i)));
     assert.ok(live.items.some((i) => i.type === "tool" && i.approval !== null && isPending(i)));
     assert.match(workSentence(turns[1].folded), /edited/);

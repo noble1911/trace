@@ -130,6 +130,10 @@
   padding: 0;
   border: 0;
 }
+/* Seven terminal schemes: 4 + 3. */
+.ap-thumbs.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .ap-thumb {
   display: flex;
   flex-direction: column;

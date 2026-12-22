@@ -39,8 +39,9 @@ reviews, with what shipped and what's still open, live in [`reviews/`](reviews/)
       ([#13](https://github.com/noble1911/trace/pull/13)) Shortcuts show in menus, tooltips, the
       search palette and a cheat sheet (`?`, Ctrl+/, the rail's keyboard button), not as chips on
       buttons unless Settings → Shortcuts' "Show shortcut hints on buttons" is on.
-- [x] **Themes and appearance:** Settings → Appearance: Dark, Light, Midnight, Paper or System
-      (with its own light and dark picks, so Paper and Midnight follow the OS too), plus accent,
+- [x] **Themes and appearance:** Settings → Appearance: Dark, Light, Midnight, Paper, Charcoal
+      or System (with its own light and dark picks), or themes of your own (Add theme: a name and
+      thirteen colours, started from any theme, with a live sample and contrast warnings), plus accent,
       interface size (80–150%, also ⌘= / ⌘− / ⌘0), density, interface and code fonts (the
       pickers list every installed family), terminal
       scheme, font, cursor and scrollback, reduced motion.

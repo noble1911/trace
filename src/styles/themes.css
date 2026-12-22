@@ -3,7 +3,8 @@
    switches. domains/appearance/apply.ts sets data-theme / data-density /
    data-motion on <html>; a theme preview sets data-theme on itself.
    Each theme overrides only base tokens — the derived ones (tints, shadows,
-   --c-accent) recompute from these in tokens.css.
+   --c-accent) recompute from these in tokens.css. A theme the user made has no
+   block here: its colours sit inline over a built-in's (appearance/customThemes.ts).
    ============================================================ */
 
 /* Light themes share the status hues: darker than Dark's, so a pill's text
@@ -99,6 +100,28 @@
   --scrollbar: #1f2840;
   --scrollbar-hover: #2b3654;
   --glow-strength: 14%;
+}
+
+/* Charcoal: flat neutral greys, with no page glow or panel sheen, so surfaces
+   part by their fill rather than by a line around each. */
+[data-theme="charcoal"] {
+  --bg-0: #181818;
+  --bg-1: #1d1d1d;
+  --bg-2: #262626;
+  --bg-3: #2e2e2e;
+  --bg-elev: #2a2a2a;
+  --border-faint: #232323;
+  --border: #303030;
+  --border-strong: #444444;
+  --fg-0: #f5f5f5;
+  --fg-1: #e6e6e6;
+  --fg-2: #a8a8a8;
+  --fg-3: #8c8c8c;
+  --fg-4: #666666;
+  --scrollbar: #333333;
+  --scrollbar-hover: #444444;
+  --sheen: transparent;
+  --glow-strength: 0%;
 }
 
 /* Density: control heights and the type scale, so every row and toolbar built

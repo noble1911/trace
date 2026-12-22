@@ -1,7 +1,14 @@
 // Run: `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { commandOf, compactInput, patchFiles, planOf, summarizeTool } from "./toolSummary.ts";
+import {
+  commandOf,
+  compactInput,
+  patchFiles,
+  planOf,
+  summarizeTool,
+  verbAt,
+} from "./toolSummary.ts";
 
 const s = (name: string, input: unknown) => {
   const l = summarizeTool(name, input);
@@ -56,6 +63,24 @@ describe("summarizeTool", () => {
     assert.equal(s("Mystery", { query: "where" }), "Mystery where");
     assert.equal(s("Mystery", {}), "Mystery");
     assert.equal(s("Mystery", undefined), "Mystery");
+  });
+});
+
+describe("verbAt", () => {
+  const verb = (name: string, input: unknown, phase: "asks" | "running" | "done") =>
+    verbAt(summarizeTool(name, input), phase);
+
+  it("follows the call", () => {
+    const edit = { file_path: "/a/b.ts" };
+    assert.equal(verb("Edit", edit, "asks"), "Edit");
+    assert.equal(verb("Edit", edit, "running"), "Editing");
+    assert.equal(verb("Edit", edit, "done"), "Edited");
+    assert.equal(verb("Bash", { command: "ls" }, "done"), "Ran");
+  });
+
+  it("leaves names alone, and a described command to its description", () => {
+    assert.equal(verb("mcp__github__create_pr", {}, "done"), "github · create_pr");
+    assert.equal(verb("Bash", { command: "ls", description: "List files" }, "done"), null);
   });
 });
 

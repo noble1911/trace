@@ -1,21 +1,16 @@
 /* Chat cards (`ac-`): tool rows, diffs, plans, approvals, questions, receipts.
 
-   Outlines follow one rule: `--border-faint` for containers of the agent's own
-   activity (tool rows, a turn's folded work, runs, diffs, its task list, a
-   subagent's card, brief and report), and the needs-you amber border for cards
+   Outlines follow one rule: none on a folded line of the agent's own activity (a
+   tool row, a turn's folded work, a run, a diff), `--border-faint` once it's open
+   and on its standing cards (its task list, a subagent's card, brief and report), and the needs-you amber border for cards
    the user acts on (a permission, a plan approval, a question) while they wait
    (`.ac-ask`, below). */
 
-/* Tool rows: the transcript's line (`tx-tool-line`), in a card of their own. */
-.ac-tool {
-  border: 1px solid var(--border-faint);
-  border-radius: var(--radius);
-  background: var(--bg-1);
-}
+/* Tool rows: the transcript's line (`tx-tool-line`), a card only while open. */
 .ac-tool.open > .tx-tool-line .tx-chev {
   transform: rotate(90deg);
 }
-.ac-tool.failed {
+.ac-tool.failed.open {
   border-color: var(--c-danger-border);
 }
 .ac-tool-body {
@@ -38,7 +33,7 @@
   padding: 0 10px 10px 30px;
 }
 
-/* Shared card frame: plans, prompts, answered questions. Faint, as the agent's
+/* Shared card frame: plans and prompts. Faint, as the agent's
    own activity; a card you act on (`.ac-ask`) takes its border below. */
 .ac-card {
   display: flex;
@@ -74,37 +69,9 @@
 
 /* Diffs: path, change, +/− counts; the lines use the Files tab's `.diff-line`. */
 .ac-diff {
-  border: 1px solid var(--border-faint);
-  border-radius: var(--radius);
-  background: var(--bg-1);
   overflow: hidden;
 }
-.ac-diff-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: var(--control-h);
-  padding: 0 10px;
-}
-.ac-diff-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  height: 100%;
-  font-size: var(--text-ui);
-  color: var(--fg-2);
-}
-.ac-diff-toggle:hover {
-  color: var(--fg-0);
-}
-.ac-change {
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
 .ac-diff-stat {
-  margin-left: auto;
   display: inline-flex;
   gap: 6px;
   flex-shrink: 0;
@@ -193,8 +160,14 @@
    The same in the chat, the Inbox (`inbox/AskCard`, `ChatPrompts`) and the
    terminal view's answer bar. */
 .ac-ask {
+  padding: 12px 14px;
   border-color: var(--state-needs-border);
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
+}
+/* The command it asks about: a darker panel, with no second outline in the card. */
+.ac-ask > .ac-cmd {
+  border-color: transparent;
 }
 /* The pill sits on the first line of a title that wraps. */
 .ac-ask > .ac-card-head {

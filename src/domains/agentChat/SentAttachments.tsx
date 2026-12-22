@@ -1,59 +1,68 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { I } from "@/components/Icon";
-import { Modal } from "@/components/Modal";
 import { existingAttachments } from "@/ipc/composer";
 import { isImagePath, shownName } from "./attachmentFiles";
 import { useAttachmentPreview } from "./hooks/useAttachmentPreview";
+import type { StripImage } from "./ImageStrip";
+import { ImageViewer } from "./ImageViewer";
+import { loadPreview } from "./previewCache";
 
-// What went with a message you sent, under its text: a thumbnail per picture
-// (click for the whole picture) and a chip per other file. A file that's gone
-// since shows as a quiet "missing" chip.
+// What went with a message you sent, under its text: a thumbnail per picture, drawn
+// as the ones an agent looked at are (click for the whole picture, the message's
+// others a step either side), and a chip per other file. A file that's gone since
+// shows as a quiet "missing" chip.
 
 export function SentAttachments({ paths }: { paths: string[] }) {
   const files = paths.filter((p) => !isImagePath(p));
   const gone = useGone(files);
-  const [open, setOpen] = useState<{ name: string; url: string } | null>(null);
+  const [viewing, setViewing] = useState<{ images: StripImage[]; index: number } | null>(null);
+  const open = (path: string) =>
+    void readable(paths.filter(isImagePath)).then((images) => {
+      const index = images.findIndex((i) => i.path === path);
+      if (index >= 0) setViewing({ images, index });
+    });
   return (
     <div className="ac-sent-files">
       {paths.map((path) =>
         isImagePath(path) ? (
-          <SentImage key={path} path={path} onOpen={setOpen} />
+          <SentImage key={path} path={path} onOpen={() => open(path)} />
         ) : (
           <FileChip key={path} path={path} missing={gone.has(path)} />
         )
       )}
-      {open &&
-        createPortal(
-          <Modal title={open.name} onClose={() => setOpen(null)} className="ac-image-modal">
-            <img className="ac-image-full" src={open.url} alt={open.name} />
-          </Modal>,
-          document.body
-        )}
+      {viewing && (
+        <ImageViewer
+          images={viewing.images}
+          index={viewing.index}
+          onStep={(index) => setViewing({ ...viewing, index })}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </div>
   );
 }
 
-function SentImage({
-  path,
-  onOpen,
-}: {
-  path: string;
-  onOpen: (image: { name: string; url: string }) => void;
-}) {
-  const name = shownName(path);
+/** The pictures that can be shown, in order (their thumbnails have read them already). */
+async function readable(paths: string[]): Promise<StripImage[]> {
+  const read = await Promise.all(paths.map(loadPreview));
+  return read.flatMap((r, i) =>
+    "url" in r ? [{ name: shownName(paths[i]), path: paths[i], url: r.url }] : []
+  );
+}
+
+function SentImage({ path, onOpen }: { path: string; onOpen: () => void }) {
   const preview = useAttachmentPreview(path);
-  if (!preview) return <span className="ac-sent-thumb loading" title={path} />;
+  if (!preview) return <span className="ac-image-thumb loading" title={path} />;
   if ("error" in preview) {
     return <FileChip path={path} missing={preview.error === "missing"} image />;
   }
   return (
     <button
       type="button"
-      className="ac-sent-thumb"
+      className="ac-image-thumb"
       title={path}
-      aria-label={`Open ${name}`}
-      onClick={() => onOpen({ name, url: preview.url })}
+      aria-label={`Open ${shownName(path)}`}
+      onClick={onOpen}
     >
       <img src={preview.url} alt="" />
     </button>

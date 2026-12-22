@@ -138,13 +138,3 @@ export interface ImportItem {
   /** Null only when no repo is configured. */
   repo: string | null;
 }
-
-/** One displayable part of a run's conversation (`claude::conversation_log`). */
-export interface ConversationEntry {
-  kind: "prompt" | "reply" | "tool" | "notice";
-  text: string;
-  /** Tool name, for `tool` entries. */
-  tool?: string | null;
-  /** RFC3339 timestamp as Claude recorded it. */
-  at?: string | null;
-}

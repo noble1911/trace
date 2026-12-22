@@ -21,10 +21,13 @@ Tokens live in `src/styles/tokens.css`. **Never hardcode a hex, oklch or px valu
 token already names** — in CSS or inline styles.
 
 **Themes.** Dark is only the default: `styles/themes.css` redefines the base tokens for
-Light, Midnight and Paper (Settings → Appearance, `domains/appearance`), so never assume a
-dark background. A tint is `color-mix(in oklch, var(--token) N%, transparent)`, not an
+Light, Midnight, Paper and Charcoal (Settings → Appearance, `domains/appearance`), and users
+make their own (a built-in's `data-theme` with thirteen base colours inline over it:
+`appearance/customThemes.ts`), so never assume a dark background, and never key a style
+off a theme's name. A tint is `color-mix(in oklch, var(--token) N%, transparent)`, not an
 `oklch(… / a)` literal; text on a bright fill (avatars, the amber answer button) is
-`--on-bright` / `--on-needs`; a top sheen is `--sheen`, a scrim `--overlay`. Anything
+`--on-bright` / `--on-needs`, and a mark on the accent is `--bg-0` (the accent is deep on
+light themes, bright on dark ones); a top sheen is `--sheen`, a scrim `--overlay`. Anything
 painted with literal colours (xterm, Vega, mermaid) re-reads on `useThemeKey()` or
 subscribes to the appearance store. Check a UI change in a light theme too.
 
@@ -41,9 +44,10 @@ Every interactive control is one of three heights, so any row of them lines up:
 Corners: controls `--radius-sm` (6px); inline chips in text (`.kbd`, counts, code,
 tags) `--radius-xs` (4px); cards `--radius` (10px); columns and panels `--radius-lg`
 (14px). Only *state* pills are fully round (999px) — and in a header even they take
-the control's height and corner (`StatusLight size="lg"`). The one other round thing
-is the floating jump-to-latest pill (`agentChat/LatestButton`), which is also the one
-control allowed to float over content.
+the control's height and corner (`StatusLight size="lg"`). Two other things
+are round: a composer's Send/Stop (`SendSlot`, `.ac-send`: the chat's, the
+orchestrator's, the Inbox reply's), and the floating jump-to-latest pill
+(`agentChat/LatestButton`), which is also the one control allowed to float over content.
 
 A header you click to expand (a thought, a tool run, a diff, a subagent card) is a
 control: `--control-h`, not a row height of its own. A row of controls is one tier
@@ -330,15 +334,25 @@ borrowing one:
   bigger text shows less. Typed values (font names, sizes) apply on Enter or blur,
   never per keystroke; Escape restores the applied value.
 - Errors go to `toast.error` with the reason, not a bare red line.
-- Chat cards: `--border-faint` around the agent's own activity (tools, diffs,
-  subagents, reports); a card you act on is the amber `.ac-card.ac-ask`, whose head
+- **What an agent did reads as quiet lines, not boxes.** A tool call, a run, a diff or a
+  folded turn has no border or fill until it's opened, when it becomes a `--border-faint`
+  card (`transcript.css`); its glyph swaps for the chevron on hover. The line says what
+  happened, in the past tense, with the file's name only ("Edited themes.css +24 −3":
+  `toolSummary.verbAt`). Images it looked at are a strip of thumbnails (`ImageStrip`); pictures you sent have the
+  same thumbnail and `ImageViewer`.
+  Your message and every composer (the Inbox's reply box too) are borderless
+  `--fill-soft` shapes at `--radius-lg`; a queued message has the same fill at `--radius`.
+- Chat cards: `--border-faint` around the agent's standing cards (its tasks, subagents,
+  reports); a card you act on is the amber `.ac-card.ac-ask`, whose head
   says what it is with a `StatusLight` pill ("Permission · Bash", "Question",
   "Plan approval"). Every "answer the agent" surface (the chat's cards, the Inbox's,
-  the terminal view's answer bar) is neutral (`--bg-1`) with a `--state-needs-border`
-  border and the attention pill: no amber tint behind the content. The Inbox shows
+  the terminal view's answer bar) is neutral (`--bg-1`, `--radius-lg`) with a
+  `--state-needs-border` border and the attention pill: no amber tint behind the content,
+  and no second outline inside it. A question's options are plain rows, `--fill-soft`
+  while pointed at or picked; answered, it shrinks to a line per question. The Inbox shows
   the chat's own card, once, never framed in a second one.
-- The two chats and the transcript are one design: the orchestrator's chat and the
-  Transcript view reuse the agent chat's pieces (`PromptBubble`, `WorkingRow`,
+- The two chats and the transcript are one design: the orchestrator's chat, the
+  Transcript view and a scheduled run's Conversation (`TranscriptList`) reuse the agent chat's pieces (`PromptBubble`, `WorkingRow`,
   `DiffCard`, `PlanCard`, `LatestButton`, `summarizeTool`, `formatDuration`). Change
   the piece, not a copy.
 
@@ -362,7 +376,7 @@ borrowing one:
 - [ ] Each glyph means what §4's table says; icons are 12 / 14 / 16 by place, with no `stroke`.
 - [ ] Words only for primaries, confirms and counts; labels collapse to icons, never truncate.
 - [ ] Agent state uses `StatusLight`; colour appears only for state, accent or diff.
-- [ ] No new raw hex/oklch/px where a token exists; every font size is a plain type token.
+- [ ] No raw colour in a stylesheet (`styles/themeColors.test.ts` fails on one), no raw px where a token exists; every font size is a plain type token.
 - [ ] Tab rows are `.detail-tabs`; filters are `FilterChip`; small worded buttons are `.btn.sm` / `.btn.xs`.
 - [ ] Menu triggers set `aria-expanded`; carets are `MenuCaret`; disabled reasons are in `detail`.
 - [ ] Destructive actions use `InlineConfirm`; busy buttons say the verb in reserved width.

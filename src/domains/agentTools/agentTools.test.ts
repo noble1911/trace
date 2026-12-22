@@ -6,7 +6,7 @@ import type { ScratchSession } from "../sessions/types.ts";
 import { activityLine, filterActivity, parseSince } from "./activityFilter.ts";
 import { flag, int, need, str } from "./args.ts";
 import { capDiffs, changeList, unified } from "./changesFormat.ts";
-import { callerRef, notYours, startedByCaller, ticketStartedByCaller } from "./ownership.ts";
+import { isOwnSession, ownRefusal } from "./ownAgent.ts";
 import { isFullName, pickRepo, repoChoices } from "./repoRules.ts";
 
 const session = (id: string, over: Partial<ScratchSession> = {}): ScratchSession => ({
@@ -49,61 +49,30 @@ describe("argument checks", () => {
   });
 });
 
-describe("stop and interrupt ownership", () => {
-  const parent = session("parent");
-  const child = session("child", bySession("parent"));
-  const grandchild = session("grand", bySession("child"));
-  const users = session("users");
-  const others = session("others", bySession("someone-else"));
-  const orch = session("orch", { createdBy: { kind: "orchestrator" } });
+describe("stopping, interrupting and removing", () => {
+  const plain = session("p1");
   const withCompanion = session("p2", { agents: [{ id: "p2-codex", cli: "codex" } as never] });
-  const companionChild = session("cc", bySession("p2"));
-  const all = [parent, child, grandchild, users, others, orch, withCompanion, companionChild];
 
-  it("allows a session the caller started, and their descendants", () => {
-    assert.ok(startedByCaller(child, "parent", all));
-    assert.ok(startedByCaller(grandchild, "parent", all));
-    assert.ok(startedByCaller(grandchild, "child", all));
+  it("a session is an agent's own when it runs in it, companions included", () => {
+    assert.ok(isOwnSession(plain, "p1"));
+    assert.ok(isOwnSession(withCompanion, "p2"));
+    assert.ok(isOwnSession(withCompanion, "p2-codex"));
   });
 
-  it("refuses the user's, the orchestrator's, another agent's, its parent's and itself", () => {
-    for (const target of [users, others, orch, parent]) {
-      assert.ok(!startedByCaller(target, "parent", all), target.id);
+  it("any other session isn't, whoever started it", () => {
+    const users = session("users");
+    const orch = session("orch", { createdBy: { kind: "orchestrator" } });
+    const parent = session("parent");
+    const child = session("child", bySession("parent"));
+    for (const target of [users, orch, child, withCompanion]) {
+      assert.ok(!isOwnSession(target, "parent"), target.id);
     }
-    assert.ok(!startedByCaller(parent, "child", all), "a child can't stop its parent");
-    assert.ok(!startedByCaller(child, "child", all), "not itself");
-    assert.ok(!startedByCaller(child, "", all), "no caller");
-  });
-
-  it("a companion agent speaks for its session", () => {
-    assert.deepEqual(callerRef("p2-codex", all), { kind: "session", id: "p2" });
-    assert.ok(startedByCaller(companionChild, "p2-codex", all));
-  });
-
-  it("matches tickets and scheduled runs by their own records", () => {
-    const ticketChild = session("t", {
-      createdBy: { kind: "agent", workspaceId: "ENG-1", parent: "ticket", label: "ENG-1" },
-    });
-    const runChild = session("r", {
-      createdBy: { kind: "schedule", promptId: "p", runId: "run-9", label: "Nightly" },
-    });
-    const list = [...all, ticketChild, runChild];
-    assert.ok(startedByCaller(ticketChild, "ENG-1", list));
-    assert.ok(!startedByCaller(ticketChild, "ENG-2", list));
-    assert.ok(startedByCaller(runChild, "sched:run-9", list));
-    assert.ok(!startedByCaller(runChild, "sched:run-8", list));
-    // A ticket named like a session id doesn't pass as that session.
-    assert.ok(!startedByCaller(session("x", bySession("ENG-1")), "ENG-1", list));
-  });
-
-  it("a creator loop ends in a refusal", () => {
-    const a = session("a", bySession("b"));
-    const b = session("b", bySession("a"));
-    assert.ok(!startedByCaller(a, "zzz", [a, b]));
+    assert.ok(!isOwnSession(parent, "child"), "a child can stop its parent");
+    assert.ok(!isOwnSession(plain, "PM-1"), "a ticket's agent");
   });
 
   it("the refusal says the user can do it", () => {
-    assert.match(notYours("Spike", "stop"), /user can stop it from trace/);
+    assert.match(ownRefusal("Spike", "stop"), /your own.*user can stop it from trace/);
   });
 });
 
@@ -237,60 +206,5 @@ describe("pickRepo", () => {
     assert.equal(repoChoices(twins), "/a/app, /b/app");
     assert.throws(() => pickRepo(twins, "app"), /More than one repo matches/);
     assert.equal(pickRepo(twins, "/b/app"), "/b/app");
-  });
-});
-
-describe("ticket agents an agent started", () => {
-  const epic = session("epic");
-  const helper = session("helper", bySession("epic"));
-  const sessions = [epic, helper, session("users")];
-  const bySessionRecord = (id: string) => ({
-    kind: "agent" as const,
-    workspaceId: id,
-    parent: "session" as const,
-    label: id,
-  });
-  const byTicket = (key: string) => ({
-    kind: "agent" as const,
-    workspaceId: key,
-    parent: "ticket" as const,
-    label: key,
-  });
-  const tickets = {
-    "PM-1": bySessionRecord("epic"),
-    "PM-2": bySessionRecord("helper"),
-    "PM-3": byTicket("PM-1"),
-    "PM-4": { kind: "orchestrator" as const },
-  };
-
-  it("a session can stop the tickets it started, and those its sessions started", () => {
-    assert.ok(ticketStartedByCaller("PM-1", "epic", sessions, tickets));
-    assert.ok(ticketStartedByCaller("PM-2", "epic", sessions, tickets), "through its session");
-    assert.ok(ticketStartedByCaller("PM-3", "epic", sessions, tickets), "through its ticket");
-    assert.ok(ticketStartedByCaller("PM-3", "PM-1", sessions, tickets), "a ticket's own");
-  });
-
-  it("refuses the user's, the orchestrator's, another's, and itself", () => {
-    assert.ok(!ticketStartedByCaller("PM-9", "epic", sessions, tickets), "no record: the user's");
-    assert.ok(!ticketStartedByCaller("PM-4", "epic", sessions, tickets), "the orchestrator's");
-    assert.ok(!ticketStartedByCaller("PM-1", "helper", sessions, tickets), "its parent's");
-    assert.ok(!ticketStartedByCaller("PM-1", "PM-1", sessions, tickets), "not itself");
-    assert.ok(!ticketStartedByCaller("PM-1", "", sessions, tickets), "no caller");
-  });
-
-  it("a session started by a ticket the caller started is the caller's too", () => {
-    const fromTicket = session("ft", {
-      createdBy: { kind: "agent", workspaceId: "PM-1", parent: "ticket", label: "PM-1" },
-    });
-    assert.ok(startedByCaller(fromTicket, "epic", [...sessions, fromTicket], tickets));
-    assert.ok(
-      !startedByCaller(fromTicket, "epic", [...sessions, fromTicket]),
-      "without the record"
-    );
-  });
-
-  it("a loop through tickets ends in a refusal", () => {
-    const loop = { "PM-7": byTicket("PM-8"), "PM-8": byTicket("PM-7") };
-    assert.ok(!ticketStartedByCaller("PM-7", "epic", sessions, loop));
   });
 });

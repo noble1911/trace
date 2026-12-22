@@ -1,6 +1,5 @@
 import { CODE_THEMES } from "./chatStyle";
-import { activeTheme, useAppearance } from "./store";
-import { themeLabel } from "./themes";
+import { activeThemeInfo, useAppearance } from "./store";
 
 // The code themes as thumbnails: a few highlighted lines, each card carrying
 // its own data-code-theme so it paints with that theme's real colours
@@ -23,7 +22,7 @@ function Snippet() {
 export function CodeThemePicker() {
   const codeTheme = useAppearance((s) => s.prefs.chat.codeTheme);
   const updateChat = useAppearance((s) => s.updateChat);
-  const theme = useAppearance(activeTheme);
+  const theme = useAppearance(activeThemeInfo);
   return (
     <fieldset className="ap-thumbs" aria-label="Code theme">
       {CODE_THEMES.map((t) => (
@@ -38,7 +37,7 @@ export function CodeThemePicker() {
             <Snippet />
           </span>
           <span className="ap-thumb-name">
-            {t.id === "match" ? `${t.label} · ${themeLabel(theme)}` : t.label}
+            {t.id === "match" ? `${t.label} · ${theme.label}` : t.label}
           </span>
         </button>
       ))}

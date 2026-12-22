@@ -7,7 +7,7 @@
   border: 0;
   padding: 0;
 }
-/* Three a row (five themes: 3 + 2), like the thumbnail pickers. */
+/* Three a row (System and five themes: 3 + 3, then your own), like the thumbnail pickers. */
 .ap-themes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -42,6 +42,23 @@
   font-size: var(--text-meta);
   color: var(--fg-3);
   line-height: 1.3;
+}
+
+/* A theme you made: its card, and a pencil on the name's line. */
+.ap-theme-own {
+  position: relative;
+  display: grid;
+}
+.ap-theme-own .ap-theme-name {
+  padding-right: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn.icon.ap-theme-edit {
+  position: absolute;
+  right: 8px;
+  top: 76px;
 }
 
 /* The miniature: a rail, two cards with state dots, an accent bar. */

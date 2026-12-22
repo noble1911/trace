@@ -18,10 +18,10 @@ interface ReplyBoxProps {
   onSentNext: () => void;
 }
 
-// Talk to the agent without opening its terminal. Send is an icon in the box (its
-// key in its tooltip), and its caret also offers "Send and go to next", so both
-// have a visible path as well as their keys. Not a primary: the screen's is the
-// answer in the card above, or Open.
+// Talk to the agent without opening its terminal, in the chat's composer box
+// (`.ac-composer`). Send is an icon in the box (its key in its tooltip), and its caret
+// also offers "Send and go to next", so both have a visible path as well as their keys.
+// Not a primary: the screen's is the answer in the card above, or Open.
 export function ReplyBox({ workspaceId, pendingKind, chat, onSentNext }: ReplyBoxProps) {
   const [text, setText] = useState("");
   const sendHint = useHint("inboxSend");
@@ -45,7 +45,7 @@ export function ReplyBox({ workspaceId, pendingKind, chat, onSentNext }: ReplyBo
     // a note pointing at it says nothing new.
     if (chat) return null;
     return (
-      <div className="ib-reply ib-reply-off">
+      <div className="ac-composer ib-reply ib-reply-off">
         It's asking a question. Pick an answer above, or open it to type your own.
       </div>
     );
@@ -58,7 +58,7 @@ export function ReplyBox({ workspaceId, pendingKind, chat, onSentNext }: ReplyBo
     send(thenNext);
   };
   return (
-    <div className="ib-reply">
+    <div className="ac-composer ib-reply">
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -73,6 +73,7 @@ export function ReplyBox({ workspaceId, pendingKind, chat, onSentNext }: ReplyBo
       <SplitButton
         size="sm"
         up
+        className="ac-send-split"
         menuLabel="More ways to send"
         disabled={empty}
         sections={[

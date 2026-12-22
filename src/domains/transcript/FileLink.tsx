@@ -9,11 +9,13 @@ interface FileLinkProps {
   path: string;
   /** The workspace's directory, to show paths inside it relative to it. */
   root: string | null;
+  /** Just the file's name; its tooltip has the path. */
+  nameOnly?: boolean;
 }
 
 // A file a tool read or changed. Clicking offers to open it in an editor or copy
 // its path. It sits beside a tool row's fold toggle, not inside it.
-export function FileLink({ workspaceId, path, root }: FileLinkProps) {
+export function FileLink({ workspaceId, path, root, nameOnly = false }: FileLinkProps) {
   const shown = relativeTo(path, root);
   return (
     <span className="tx-file">
@@ -28,7 +30,9 @@ export function FileLink({ workspaceId, path, root }: FileLinkProps) {
             onClick={toggle}
             title={path}
           >
-            <span className="dir">{shown.slice(0, shown.length - basename(shown).length)}</span>
+            {!nameOnly && (
+              <span className="dir">{shown.slice(0, shown.length - basename(shown).length)}</span>
+            )}
             {basename(shown)}
           </button>
         )}

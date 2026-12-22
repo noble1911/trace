@@ -7,10 +7,11 @@
    (themes.css) override these same names under their own [data-theme]; the
    Appearance settings pick one (domains/appearance). A theme preview sets
    data-theme on a small element, so every value here must also hold there.
-   Midnight starts from these too (it only re-tints the surfaces). */
+   Midnight and Charcoal start from these too (they only re-tint the surfaces). */
 :root,
 [data-theme="dark"],
-[data-theme="midnight"] {
+[data-theme="midnight"],
+[data-theme="charcoal"] {
   --bg-0: #050505;
   --bg-1: #0a0a0a;
   --bg-2: #111111;
@@ -94,7 +95,10 @@
   --state-working-bg: color-mix(in oklch, var(--state-working) 12%, transparent);
   --state-ready-bg: color-mix(in oklch, var(--state-ready) 11%, transparent);
   --state-stopped: var(--fg-3);
-  /* Text drawn on a bright fill (avatars, a ticked box, the amber answer button):
+  /* A soft borderless fill, a step off whatever surface it's on in any theme:
+     your message's bubble and the composer. */
+  --fill-soft: color-mix(in oklch, var(--fg-0) 7%, transparent);
+  /* Text drawn on a bright fill (avatars, the amber answer button):
      dark in every theme, because the fill is bright in every theme. */
   --on-bright: #0a0a0a;
   --on-needs: oklch(0.2 0.04 75);

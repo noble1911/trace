@@ -16,6 +16,9 @@
 :root[data-density="compact"] .ac-msg-actions {
   margin-bottom: -4px;
 }
+:root[data-density="compact"] .ac-msg:not(:last-child) > .ac-msg-actions {
+  margin-bottom: -14px;
+}
 
 /* The Thought row inline: a meta-sized line at the row height of an xs control,
    and its text, unfolded, in the flow rather than an indented block. */

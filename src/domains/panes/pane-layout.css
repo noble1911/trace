@@ -1,6 +1,6 @@
 /* ---- Pane layout in a detail view ----------------------------------------
    The detail's tab row, split into panes: each pane is the same `.detail-tabs`
-   strip over its tab's content, divided by a 1px rule like the strip's own. The
+   strip over its tab's content, divided by a 1px rule. The
    focused pane's shown tab keeps the strong underline; the others' soften. */
 
 .pn-area {
@@ -61,7 +61,10 @@
 
 /* ---- Tab strip ---- */
 
+/* No rule under it: the detail header has one, and the tabs, an agent's fact strip and
+   the conversation read as one surface below that. */
 .pn-strip {
+  border-bottom-color: transparent;
   position: relative;
   flex-shrink: 0;
   min-width: 0;

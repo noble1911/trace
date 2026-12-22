@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  ConversationEntry,
   ImportItem,
   PromptInput,
   Schedule,
@@ -8,6 +7,7 @@ import type {
   ScheduleRun,
 } from "@/domains/schedules/types";
 import type { ScratchSession } from "@/domains/sessions/types";
+import type { TranscriptItem } from "./transcript";
 
 // Typed wrappers around the scheduled-prompt commands. A run's live terminal,
 // input and resize reuse the agent commands (ipc/agent.ts) keyed `sched:<runId>`.
@@ -54,12 +54,19 @@ export function previewSchedule(schedule: Schedule, anchorAt?: number): Promise<
   return invoke("preview_schedule", { schedule, anchorAt: anchorAt ?? null });
 }
 
+/** What a run said and did (`schedule::conversation`). */
+export interface RunConversation {
+  /** The prompt's worktree, which the conversation's paths are in. */
+  cwd: string;
+  items: TranscriptItem[];
+}
+
 /**
  * A run's turns, read from Claude's conversation file — the readable view. The
  * PTY recording only replays the TUI's last screen. Rejects when Claude no
  * longer has the conversation on disk.
  */
-export function runConversation(runId: string): Promise<ConversationEntry[]> {
+export function runConversation(runId: string): Promise<RunConversation> {
   return invoke("run_conversation", { runId });
 }
 

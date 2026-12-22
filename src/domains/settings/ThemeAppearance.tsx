@@ -1,19 +1,9 @@
-import { Segmented } from "@/components/Segmented";
 import { AppPreview } from "@/domains/appearance/previews/AppPreview";
 import { useAppearance } from "@/domains/appearance/store";
-import { AccentPicker, ThemePicker } from "@/domains/appearance/ThemePicker";
-import type { DarkThemeId, LightThemeId } from "@/domains/appearance/themes";
+import { AccentPicker, AddThemeButton, ThemePicker } from "@/domains/appearance/ThemePicker";
+import { type ColorScheme, THEMES, type ThemeId } from "@/domains/appearance/themes";
 import { AppearanceGroup } from "./AppearanceGroup";
 import { SettingRow } from "./SettingRow";
-
-const LIGHTS: { value: LightThemeId; label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "paper", label: "Paper" },
-];
-const DARKS: { value: DarkThemeId; label: string }[] = [
-  { value: "dark", label: "Dark" },
-  { value: "midnight", label: "Midnight" },
-];
 
 const NOT_SYSTEM = "Applies when the theme is System.";
 
@@ -38,15 +28,21 @@ export function ThemeAppearance() {
     >
       <ThemePicker />
       <SettingRow
+        label="Your own theme"
+        hint="Pick its colours, starting from the theme you use now."
+      >
+        <AddThemeButton />
+      </SettingRow>
+      <SettingRow
         label="In light mode"
         hint="The theme System uses while the OS is light."
         inactive={!isSystem}
         inactiveReason={NOT_SYSTEM}
       >
-        <Segmented
+        <SystemPick
           label="Light mode theme"
+          scheme="light"
           value={prefs.lightTheme}
-          options={LIGHTS}
           onChange={(lightTheme) => update({ lightTheme })}
         />
       </SettingRow>
@@ -56,10 +52,10 @@ export function ThemeAppearance() {
         inactive={!isSystem}
         inactiveReason={NOT_SYSTEM}
       >
-        <Segmented
+        <SystemPick
           label="Dark mode theme"
+          scheme="dark"
           value={prefs.darkTheme}
-          options={DARKS}
           onChange={(darkTheme) => update({ darkTheme })}
         />
       </SettingRow>
@@ -70,5 +66,28 @@ export function ThemeAppearance() {
         <AccentPicker />
       </SettingRow>
     </AppearanceGroup>
+  );
+}
+
+interface SystemPickProps {
+  label: string;
+  scheme: ColorScheme;
+  value: ThemeId;
+  onChange: (id: ThemeId) => void;
+}
+
+/** Which theme System uses for one OS mode: the built-in ones of that kind, and your own. */
+function SystemPick({ label, scheme, value, onChange }: SystemPickProps) {
+  const customs = useAppearance((s) => s.prefs.customThemes);
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as ThemeId)}>
+      {[...THEMES, ...customs]
+        .filter((t) => t.scheme === scheme)
+        .map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+    </select>
   );
 }

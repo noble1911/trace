@@ -110,7 +110,7 @@ export function RunViews({ run, prompt, live }: RunViewsProps) {
 
       {view === "summary" && run.summary && (
         <div className="sched-summary">
-          <Markdown text={run.summary} />
+          <Markdown text={run.summary} prose />
         </div>
       )}
       {view === "prompt" && <PromptView prompt={prompt} sent={run.prompt} />}

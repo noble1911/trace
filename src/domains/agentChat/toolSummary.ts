@@ -21,6 +21,32 @@ export interface ToolLine {
   category: ToolCategory;
 }
 
+/** Where a call has got to, for its verb: waiting on your permission, running, or over. */
+export type ToolPhase = "asks" | "running" | "done";
+
+/** Each verb label while its call runs, and after. Names (Skill, an MCP tool's) stay as they are. */
+const TENSES = new Map([
+  ["Run", { running: "Running", done: "Ran" }],
+  ["Read", { running: "Reading", done: "Read" }],
+  ["Edit", { running: "Editing", done: "Edited" }],
+  ["Write", { running: "Writing", done: "Wrote" }],
+  ["Patch", { running: "Patching", done: "Patched" }],
+  ["Search", { running: "Searching", done: "Searched" }],
+  ["Find", { running: "Finding", done: "Found" }],
+  ["List", { running: "Listing", done: "Listed" }],
+  ["Fetch", { running: "Fetching", done: "Fetched" }],
+  ["Web search", { running: "Searching the web", done: "Searched the web" }],
+]);
+
+/**
+ * The word a call's line opens with as it stands: "Edit" → "Editing" → "Edited". None
+ * for a command the agent described: "Run the board tests" already says it.
+ */
+export function verbAt(call: ToolLine, phase: ToolPhase): string | null {
+  if (call.category === "run" && !call.isCode) return null;
+  return phase === "asks" ? call.label : (TENSES.get(call.label)?.[phase] ?? call.label);
+}
+
 type Fields = Record<string, unknown>;
 
 export function fields(input: unknown): Fields {

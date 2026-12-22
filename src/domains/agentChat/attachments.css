@@ -1,38 +1,12 @@
 /* What went with a message you sent, under its text in the bubble
-   (SentAttachments): picture thumbnails, then file chips. */
+   (SentAttachments): picture thumbnails (`.ac-image-thumb`, images.css), then file
+   chips. */
 .ac-sent-files {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   white-space: normal;
-}
-.ac-sent-thumb {
-  display: block;
-  width: calc(var(--control-h) * 2);
-  height: calc(var(--control-h) * 2);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-3);
-  cursor: zoom-in;
-}
-.ac-sent-thumb.loading {
-  cursor: default;
-}
-.ac-sent-thumb:hover {
-  border-color: var(--fg-3);
-}
-.ac-sent-thumb:focus-visible {
-  outline: 2px solid var(--c-accent);
-  outline-offset: 1px;
-}
-.ac-sent-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .ac-sent-file {
   display: inline-flex;

@@ -72,7 +72,7 @@ src/
     ├── orchestrator/       # the assistant in the side panel
     ├── agentTools/         # the tools agents call on trace (board = the orchestrator's, + scheduled prompts)
     ├── sidebar/            # the rail's pages: order, show/hide, tracker-page rule (Settings → Sidebar)
-    ├── appearance/         # themes (CSS in styles/themes.css), accent, density, fonts, xterm schemes
+    ├── appearance/         # themes (CSS in styles/themes.css; the user's own in customThemes.ts), accent, density, fonts, xterm schemes
     ├── buddy/              # rail pixel buddy: mood from board/activity, Haiku speech; art is data (art/ART.md)
     └── settings/           # repos, agent defaults, integrations
 ```
@@ -198,9 +198,8 @@ sizes, which control to use, where panels go, how agent state is drawn — and r
   optionally with Claude Code's Remote Control (`--remote-control`, persisted on the session so every
   start keeps it) — type into it, slash commands included, and read its screen; `update_user` (`updateTool.ts`) puts a one-line progress note beside the calling agent on
   the Fleet page until its next prompt. `moreTools.ts` adds `interrupt_session` / `stop_session`
-  (a session, or a ticket's agent by its key) and `remove_session` (a session to the recycle bin), only
-  for what the caller started or its descendants, through sessions and tickets alike (`createdBy`,
-  `issue-origins.json`: `ownership.ts`, `controlTarget.ts`),
+  (a session, or a ticket's agent by its key) and `remove_session` (a session to the recycle bin), on
+  any session or ticket's agent but the caller's own, whoever started it (`ownAgent.ts`, `controlTarget.ts`),
   `get_session_changes` (the Files tab's diff, capped), `get_session_pr` (the PR watcher's cache),
   `read_activity`, and `add_repo` / `clone_repo`, which wait on a confirm card the user answers
   (`RepoConfirm`, `confirmQueue.ts`). `viewerTools.ts` has `open_browser` (a page in the

@@ -203,8 +203,13 @@
   letter-spacing: -0.015em;
   color: var(--fg-0);
 }
-/* Last message, Changes: cards, as the ask card above them (`.ac-card.ac-ask`, the
-   chat's own) is. */
+/* What it said last: under its label with no box, as the chat shows a reply. */
+.ib-said {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* Its changes: a card, as the ask card above (`.ac-card.ac-ask`, the chat's own) is. */
 .ib-card {
   background: var(--bg-1);
   border: 1px solid var(--border-faint);
@@ -256,18 +261,13 @@
 .ib-detail .del {
   color: var(--c-danger);
 }
-/* The reply box: the field, then Send ▾ (send, or send and go to the next agent). */
-.ib-reply {
-  display: flex;
+/* The reply box: the chat's composer box (`.ac-composer`) on one line: the field, then
+   Send ▾ (send, or send and go to the next agent). */
+.ac-composer.ib-reply {
+  flex-direction: row;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  background: var(--bg-1);
-}
-.ib-reply:focus-within {
-  border-color: var(--border-strong);
+  padding: 8px 8px 8px 14px;
 }
 .ib-reply input {
   flex: 1;
@@ -279,7 +279,8 @@
   font: inherit;
   font-size: var(--text-body);
 }
-.ib-reply-off {
+.ac-composer.ib-reply-off {
+  padding-block: 10px;
   font-size: var(--text-ui);
   color: var(--fg-3);
 }

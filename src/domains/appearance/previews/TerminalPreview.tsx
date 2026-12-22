@@ -114,7 +114,7 @@ export function TermSnippet({
 
 export function TerminalPreview({ fontFamily, fontSize, lineHeight }: TerminalPreviewProps) {
   const s = useAppearance();
-  const scheme = resolveTermScheme(s.prefs.termScheme, activeTheme(s));
+  const scheme = resolveTermScheme(s.prefs.termScheme, activeTheme(s), s.prefs.customThemes);
   const colors = termColors(scheme.theme);
   const blink = s.prefs.cursorBlink && !isMotionReduced(s);
   return (

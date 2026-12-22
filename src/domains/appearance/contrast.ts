@@ -20,6 +20,14 @@ export function luminance(hex: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** The WCAG contrast ratio (1 to 21) of two `#rrggbb` colours; 1 if either can't be read. */
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  if (la === null || lb === null) return 1;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 /** xterm's `minimumContrastRatio` for a terminal with this background. */
 export function minimumContrastFor(background: string | undefined): number {
   const l = background ? luminance(background) : null;
