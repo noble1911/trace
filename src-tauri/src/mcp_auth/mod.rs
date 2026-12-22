@@ -16,6 +16,7 @@ mod endpoints;
 pub mod flow;
 pub mod oauth;
 pub mod pending;
+pub mod probe;
 pub mod proxy;
 pub mod servers;
 pub mod store;
@@ -57,8 +58,16 @@ pub struct ServerStatus {
     pub expires_at: Option<u64>,
     /// trace can renew it without the browser.
     pub refreshable: bool,
+    /// Its login expired and can't be renewed: log in again.
+    pub needs_login: bool,
     /// The service retired this URL: where it moved (connecting there replaces it).
     pub replaced_by: Option<String>,
+}
+
+/// Whether two URLs are one server's: a trailing slash or case is no difference.
+pub fn same_url(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/')
+        .eq_ignore_ascii_case(b.trim_end_matches('/'))
 }
 
 fn host_of(url: &str) -> String {
@@ -98,10 +107,13 @@ pub fn default_use(source: Source) -> (bool, bool) {
 pub fn statuses() -> Vec<ServerStatus> {
     let added = added();
     let grants = store::grants();
+    let now = store::now_ms();
     let status = |name: &str, url: &str, source: Source, auth: Auth| {
         let replacement = catalog::replacing(url);
         let known = catalog::by_url(url).or(replacement);
-        let a = added.iter().find(|a| a.url == url);
+        let a = added.iter().find(|a| same_url(&a.url, url));
+        // As it was added: its switches, login and removal go by that spelling.
+        let url = a.map_or(url, |a| a.url.as_str());
         let grant = grants.iter().find(|g| g.url == url);
         let auth = a.map_or(auth, |a| a.auth);
         ServerStatus {
@@ -120,17 +132,17 @@ pub fn statuses() -> Vec<ServerStatus> {
             remote: a.is_some_and(|a| a.remote),
             expires_at: grant.and_then(|g| g.expires_at),
             refreshable: grant.is_some_and(|g| g.refresh_token.is_some()),
+            needs_login: grant.is_some_and(|g| g.is_over(now)),
             replaced_by: replacement.map(|k| k.url.to_string()),
         }
     };
-    let norm = |u: &str| u.trim_end_matches('/').to_ascii_lowercase();
     let config = servers::discover();
     let added_urls: Vec<&str> = added.iter().map(|a| a.url.as_str()).collect();
     let mut out: Vec<ServerStatus> = cards::catalog_cards(&added_urls, &config, &known_regions())
         .into_iter()
         .map(|c| status(&c.name, c.known.url, c.source, c.known.auth))
         .collect();
-    let listed = |out: &[ServerStatus], url: &str| out.iter().any(|s| norm(&s.url) == norm(url));
+    let listed = |out: &[ServerStatus], url: &str| out.iter().any(|s| same_url(&s.url, url));
     for s in config {
         let folded = catalog::replacing(&s.url).is_some_and(|k| listed(&out, k.url));
         if !folded && !listed(&out, &s.url) {
@@ -151,6 +163,15 @@ fn known_regions() -> Vec<(&'static str, catalog::Region)> {
     crate::pylon_mcp::region::known()
         .map(|r| vec![("pylon", r)])
         .unwrap_or_default()
+}
+
+/// Whether the server at `url` takes a new login: it has none, or one that
+/// expired and can't be renewed.
+pub fn needs_login(url: &str) -> bool {
+    store::grants()
+        .iter()
+        .find(|g| same_url(&g.url, url))
+        .is_none_or(|g| g.is_over(store::now_ms()))
 }
 
 /// The header that logs a call in to `server`, fresh: Err when its OAuth

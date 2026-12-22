@@ -12,9 +12,9 @@ import {
   mcpMove,
   mcpSetUse,
   NEEDS_CLIENT_ID,
-  REDIRECT_URI,
 } from "@/ipc/mcp";
 import { CancelLogin } from "./CancelLogin";
+import { ClientIdField } from "./ClientIdField";
 import { McpLogo } from "./McpLogo";
 
 interface Props {
@@ -29,13 +29,15 @@ interface Props {
 // login to each call) and in sandboxes (whose network adds it) — or disconnect it.
 export function McpServerDialog({ server, onClose, onChange }: Props) {
   const [busy, setBusy] = useState(false);
+  /** Logging in again to a connected server, rather than switching it on or off. */
+  const [loggingIn, setLoggingIn] = useState(false);
   const [needsClient, setNeedsClient] = useState(false);
   const [clientId, setClientId] = useState("");
   const [key, setKey] = useState("");
 
   const act = (work: Promise<McpServerStatus[]>, done?: string) => {
     setBusy(true);
-    work
+    return work
       .then((list) => {
         onChange(list);
         if (done) toast.success(done);
@@ -51,7 +53,16 @@ export function McpServerDialog({ server, onClose, onChange }: Props) {
       mcpConnect(server, { clientId: clientId.trim() || undefined, key: key.trim() || undefined }),
       `Connected ${server.name}.`
     );
+  // Over the login it has: its switches stay.
+  const logInAgain = () => {
+    setLoggingIn(true);
+    void connect().finally(() => setLoggingIn(false));
+  };
   const setUse = (local: boolean, remote: boolean) => act(mcpSetUse(server.url, local, remote));
+
+  const clientField = needsClient && (
+    <ClientIdField id="mcp-client-id" host={server.host} value={clientId} onChange={setClientId} />
+  );
 
   return (
     <Modal title={server.name} onClose={onClose}>
@@ -67,6 +78,12 @@ export function McpServerDialog({ server, onClose, onChange }: Props) {
         </div>
         {server.connected ? (
           <>
+            {server.needsLogin && (
+              <div className="ig-note">
+                Your login to {server.host} has expired, so agents can't use it. Log in again: its
+                switches stay as they are.
+              </div>
+            )}
             <section className="ig-sub">
               <h3>Agents that get it</h3>
               <UseRow
@@ -97,6 +114,7 @@ export function McpServerDialog({ server, onClose, onChange }: Props) {
                 onMove={(to) => act(mcpMove(server, to), `Moved ${server.name}.`)}
               />
             )}
+            {clientField}
             <div className="ig-form-foot">
               <InlineConfirm
                 label="Disconnect"
@@ -104,6 +122,23 @@ export function McpServerDialog({ server, onClose, onChange }: Props) {
                 confirmLabel="Disconnect"
                 onConfirm={() => act(mcpDisconnect(server.url))}
               />
+              {server.auth === "oauth" && !server.replacedBy && (
+                <>
+                  <CancelLogin waiting={loggingIn} />
+                  <button
+                    type="button"
+                    className={server.needsLogin ? "btn primary" : "btn"}
+                    disabled={busy}
+                    onClick={logInAgain}
+                  >
+                    <BusyLabel
+                      busy={loggingIn}
+                      idle="Log in again"
+                      working="Waiting for your browser…"
+                    />
+                  </button>
+                </>
+              )}
             </div>
           </>
         ) : (
@@ -122,22 +157,7 @@ export function McpServerDialog({ server, onClose, onChange }: Props) {
                 {server.keyHint && <span className="hint">{server.keyHint}</span>}
               </div>
             )}
-            {needsClient && (
-              <div className="field">
-                <label htmlFor="mcp-client-id">Client ID</label>
-                <input
-                  id="mcp-client-id"
-                  autoComplete="off"
-                  value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
-                />
-                <span className="hint">
-                  {server.host} can't register trace itself. Register trace with it once, as a
-                  public client (no secret) with redirect <code>{REDIRECT_URI}</code>, and paste its
-                  client ID.
-                </span>
-              </div>
-            )}
+            {clientField}
             <div className="ig-form-foot">
               <CancelLogin waiting={busy && server.auth === "oauth"} />
               <button
@@ -225,11 +245,11 @@ function howItConnects(s: McpServerStatus): string {
 }
 
 function expiryNote(s: McpServerStatus): string | null {
-  if (s.auth !== "oauth" || s.refreshable || s.expiresAt === null) return null;
+  if (s.auth !== "oauth" || s.refreshable || s.needsLogin || s.expiresAt === null) return null;
   const at = new Date(s.expiresAt).toLocaleString([], {
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `${s.host} doesn't let trace renew this login: it lasts until ${at}, then connect it again.`;
+  return `${s.host} doesn't let trace renew this login: it lasts until ${at}, then log in again.`;
 }

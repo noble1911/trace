@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use super::catalog::Auth;
-use super::oauth::{self, Client, Tokens};
+use super::oauth::{self, Client, TokenError, Tokens};
 use crate::helpers::persist::{self, Style};
 
 /// A server trace is logged in to.
@@ -28,6 +28,22 @@ pub struct Grant {
     /// Epoch ms; None when the server didn't say.
     #[serde(default)]
     pub expires_at: Option<u64>,
+    /// The client these tokens were issued to: only it can renew them. None on
+    /// a login saved before this was kept (`File::clients` has it).
+    #[serde(default)]
+    pub client: Option<Client>,
+    /// The server's reason for refusing to renew it. It isn't asked again: the
+    /// login lasts until it expires, then takes a new one.
+    #[serde(default)]
+    pub refused: Option<String>,
+}
+
+impl Grant {
+    /// Expired at `now`, with no way to renew it but logging in again.
+    pub fn is_over(&self, now: u64) -> bool {
+        self.expires_at.is_some_and(|at| at <= now)
+            && (self.refresh_token.is_none() || self.refused.is_some())
+    }
 }
 
 impl std::fmt::Debug for Grant {
@@ -118,16 +134,33 @@ pub fn added() -> Vec<Added> {
     read().servers.into_values().collect()
 }
 
+/// Whether a server called `name` can be added: its tools' prefix is one no
+/// other server has. `itself` are the URLs it's at, or was at.
+fn name_free<'a>(
+    servers: impl IntoIterator<Item = &'a Added>,
+    name: &str,
+    itself: &[&str],
+) -> Result<(), String> {
+    let slug = crate::helpers::slugify(name);
+    let clash = servers
+        .into_iter()
+        .any(|s| !itself.iter().any(|u| super::same_url(u, &s.url)) && s.slug() == slug);
+    if clash || slug == "trace" {
+        return Err(format!("There's already a server called {name}."));
+    }
+    Ok(())
+}
+
+/// [`name_free`] among the servers added now: asked before a browser login, so
+/// a taken name doesn't cost one.
+pub fn check_name(name: &str, itself: &[&str]) -> Result<(), String> {
+    name_free(read().servers.values(), name, itself)
+}
+
 /// Add (or replace) one. Its name must be one no other added server has.
 pub fn add(server: Added) -> Result<(), String> {
     update(|f| {
-        let clash = f
-            .servers
-            .values()
-            .any(|s| s.url != server.url && s.slug() == server.slug());
-        if clash || server.slug() == "trace" {
-            return Err(format!("There's already a server called {}.", server.name));
-        }
+        name_free(f.servers.values(), &server.name, &[&server.url])?;
         f.servers.insert(server.url.clone(), server);
         Ok(())
     })?
@@ -158,18 +191,28 @@ pub fn grants() -> Vec<Grant> {
     read().grants.into_values().collect()
 }
 
+/// The client trace has logged in as at `issuer`. Only one a login came from
+/// counts: a client ID typed wrong, saved by an older trace, isn't one.
 pub fn client_for(issuer: &str) -> Option<Client> {
-    read().clients.get(issuer).cloned()
+    proven_client(&read(), issuer)
 }
 
-pub fn save_client(issuer: &str, client: &Client) -> Result<(), String> {
-    update(|f| {
-        f.clients.insert(issuer.to_string(), client.clone());
-    })
+fn proven_client(f: &File, issuer: &str) -> Option<Client> {
+    let mut from_there = f.grants.values().filter(|g| g.issuer == issuer).peekable();
+    from_there.peek()?;
+    from_there
+        .find_map(|g| g.client.clone())
+        .or_else(|| f.clients.get(issuer).cloned())
 }
 
-/// A grant from tokens just received.
-pub fn grant_from(name: &str, url: &str, d: &oauth::Discovered, t: Tokens) -> Grant {
+/// A grant from tokens just received by `client`.
+pub fn grant_from(
+    name: &str,
+    url: &str,
+    d: &oauth::Discovered,
+    client: &Client,
+    t: Tokens,
+) -> Grant {
     Grant {
         name: name.to_string(),
         url: url.to_string(),
@@ -179,7 +222,39 @@ pub fn grant_from(name: &str, url: &str, d: &oauth::Discovered, t: Tokens) -> Gr
         access_token: t.access_token,
         refresh_token: t.refresh_token,
         expires_at: t.expires_in.map(|s| now_ms() + s * 1000),
+        client: Some(client.clone()),
+        refused: None,
     }
+}
+
+/// Save a new login, and the client it was made as.
+pub fn save_login(grant: &Grant) -> Result<(), String> {
+    update(|f| insert_login(f, grant))
+}
+
+fn insert_login(f: &mut File, grant: &Grant) {
+    if let Some(client) = &grant.client {
+        let before = f.clients.insert(grant.issuer.clone(), client.clone());
+        // Another server's login there may still need the client it was made as.
+        for g in f.grants.values_mut().filter(|g| g.issuer == grant.issuer) {
+            if g.client.is_none() {
+                g.client = before.clone();
+            }
+        }
+    }
+    f.grants.insert(grant.url.clone(), grant.clone());
+}
+
+/// Note that the server won't renew `grant`, unless a newer login (another
+/// trace's renewal, a login since) has replaced it.
+fn save_refusal(grant: &Grant, why: &str) -> Result<(), String> {
+    update(|f| {
+        if let Some(g) = f.grants.get_mut(&grant.url) {
+            if g.refresh_token == grant.refresh_token {
+                g.refused = Some(why.to_string());
+            }
+        }
+    })
 }
 
 pub fn save(grant: &Grant) -> Result<(), String> {
@@ -205,7 +280,8 @@ pub fn due(grant: &Grant, now: u64) -> bool {
 static REFRESH: Mutex<()> = Mutex::new(());
 
 /// `grant` with a token good for a while yet: refreshed (and saved) when it's
-/// close to expiring and can be. Err when it has expired and can't be.
+/// close to expiring and can be. Err when it has expired and can't be:
+/// for good if the saved grant is now [`Grant::is_over`], else for now.
 pub fn fresh(grant: Grant) -> Result<Grant, String> {
     if !due(&grant, now_ms()) {
         return Ok(grant);
@@ -214,10 +290,15 @@ pub fn fresh(grant: Grant) -> Result<Grant, String> {
         grant,
         |url| read().grants.get(url).cloned(),
         |g, refresh| {
-            let client = client_for(&g.issuer).ok_or("trace isn't registered there.")?;
+            let client = g
+                .client
+                .clone()
+                .or_else(|| client_for(&g.issuer))
+                .ok_or_else(|| TokenError::Refused("trace isn't registered there".to_string()))?;
             oauth::refresh(&g.token_endpoint, &client, &g.resource, refresh)
         },
         save,
+        save_refusal,
     )
 }
 
@@ -225,8 +306,9 @@ pub fn fresh(grant: Grant) -> Result<Grant, String> {
 fn fresh_with(
     grant: Grant,
     current: impl Fn(&str) -> Option<Grant>,
-    renew: impl Fn(&Grant, &str) -> Result<Tokens, String>,
+    renew: impl Fn(&Grant, &str) -> Result<Tokens, TokenError>,
     store: impl Fn(&Grant) -> Result<(), String>,
+    refuse: impl Fn(&Grant, &str) -> Result<(), String>,
 ) -> Result<Grant, String> {
     let _one_at_a_time = REFRESH.lock().unwrap_or_else(|e| e.into_inner());
     // Another call may have refreshed while this one waited.
@@ -236,8 +318,9 @@ fn fresh_with(
     if !due(&grant, now_ms()) {
         return Ok(grant);
     }
-    let Some(refresh) = grant.refresh_token.clone() else {
-        return expired_or(grant);
+    let refresh = match grant.refresh_token.clone() {
+        Some(refresh) if grant.refused.is_none() => refresh,
+        _ => return over_or(grant),
     };
     match renew(&grant, &refresh) {
         Ok(t) => {
@@ -251,83 +334,39 @@ fn fresh_with(
             store(&renewed)?;
             Ok(renewed)
         }
-        Err(_) => expired_or(grant),
+        Err(TokenError::Refused(why)) => {
+            // Another trace may have used this refresh token first: its
+            // renewal is as good.
+            match current(&grant.url) {
+                Some(theirs) if !due(&theirs, now_ms()) => return Ok(theirs),
+                _ => refuse(&grant, &why)?,
+            }
+            over_or(Grant {
+                refused: Some(why),
+                ..grant
+            })
+        }
+        Err(TokenError::Unavailable(why)) => match grant.expires_at {
+            Some(at) if at <= now_ms() => {
+                Err(format!("Couldn't renew your {} login. {why}", grant.name))
+            }
+            _ => Ok(grant),
+        },
     }
 }
 
-/// Not refreshable: still usable until it expires.
-fn expired_or(grant: Grant) -> Result<Grant, String> {
-    match grant.expires_at {
-        Some(at) if at <= now_ms() => Err(format!(
-            "Your {} login has expired: connect it again.",
-            grant.name
-        )),
-        _ => Ok(grant),
+/// Not renewable: still usable until it expires.
+fn over_or(grant: Grant) -> Result<Grant, String> {
+    if !grant.is_over(now_ms()) {
+        return Ok(grant);
     }
+    let why = match &grant.refused {
+        Some(why) => format!(" and the server won't renew it ({why})"),
+        None => String::new(),
+    };
+    Err(format!("Your {} login has expired{why}.", grant.name))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn grant(expires_at: Option<u64>) -> Grant {
-        Grant {
-            name: "sentry".into(),
-            url: "https://mcp.sentry.dev/mcp".into(),
-            issuer: "https://mcp.sentry.dev".into(),
-            resource: "https://mcp.sentry.dev/mcp".into(),
-            token_endpoint: "https://mcp.sentry.dev/oauth/token".into(),
-            access_token: "secret-access".into(),
-            refresh_token: Some("secret-refresh".into()),
-            expires_at,
-        }
-    }
-
-    #[test]
-    fn refreshed_ten_minutes_before_it_expires() {
-        let now = 1_000_000_000;
-        assert!(!due(&grant(Some(now + 11 * 60 * 1000)), now));
-        assert!(due(&grant(Some(now + 9 * 60 * 1000)), now));
-        assert!(!due(&grant(None), now), "no expiry said: used as is");
-    }
-
-    #[test]
-    fn a_grant_never_shows_its_tokens() {
-        let shown = format!("{:?}", grant(None));
-        assert!(!shown.contains("secret"));
-    }
-
-    #[test]
-    fn concurrent_calls_near_expiry_refresh_once() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let stale = grant(Some(now_ms() + 1000));
-        let saved = Mutex::new(stale.clone());
-        let renewals = AtomicUsize::new(0);
-        std::thread::scope(|s| {
-            for _ in 0..2 {
-                s.spawn(|| {
-                    let got = fresh_with(
-                        stale.clone(),
-                        |_| Some(saved.lock().unwrap().clone()),
-                        |_, _| {
-                            renewals.fetch_add(1, Ordering::SeqCst);
-                            std::thread::sleep(std::time::Duration::from_millis(100));
-                            Ok(Tokens {
-                                access_token: "new".into(),
-                                refresh_token: None,
-                                expires_in: Some(3600),
-                            })
-                        },
-                        |g| {
-                            *saved.lock().unwrap() = g.clone();
-                            Ok(())
-                        },
-                    )
-                    .expect("fresh");
-                    assert_eq!(got.access_token, "new");
-                });
-            }
-        });
-        assert_eq!(renewals.load(Ordering::SeqCst), 1);
-    }
-}
+#[path = "store_tests.rs"]
+mod tests;

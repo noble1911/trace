@@ -34,7 +34,7 @@ pub enum McpConnected {
 /// Log trace in to the MCP server at `url` through the browser, unless it
 /// already is. The same login as Integrations → MCP servers, added there too.
 async fn ensure_login(app: &AppHandle, url: &'static str) -> Result<(), String> {
-    if mcp_link::logged_in(url) {
+    if !crate::mcp_auth::needs_login(url) {
         return Ok(());
     }
     let app = app.clone();

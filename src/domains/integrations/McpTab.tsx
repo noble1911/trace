@@ -21,12 +21,18 @@ export function McpTab() {
     <button key={s.url} type="button" className="ig-card mcp-card" onClick={() => setOpen(s.url)}>
       <div className="ig-card-top">
         <McpLogo id={s.logo} name={s.name} />
-        {s.connected && <span className="ig-status">Connected</span>}
+        {s.connected && !s.needsLogin && <span className="ig-status">Connected</span>}
       </div>
       <div className="ig-name mcp-card-name">{s.name}</div>
       <div className="ig-desc">{s.about ?? s.host}</div>
       {s.connected && (
-        <div className="mcp-card-use">{s.replacedBy ? "Move to its new server" : usedBy(s)}</div>
+        <div className="mcp-card-use">
+          {s.replacedBy
+            ? "Move to its new server"
+            : s.needsLogin
+              ? "Login expired · Log in again"
+              : usedBy(s)}
+        </div>
       )}
     </button>
   );

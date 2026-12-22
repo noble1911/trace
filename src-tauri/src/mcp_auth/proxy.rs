@@ -14,7 +14,7 @@ use tiny_http::{Header, Request, Response, StatusCode};
 
 use super::store::Added;
 
-/// A JSON-RPC request is small; a bigger one is refused unread.
+/// A JSON-RPC request is small; a bigger one is refused.
 const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 /// Request headers MCP's HTTP transport uses, passed on as they are.
@@ -115,18 +115,30 @@ fn serve_from(mut request: Request, servers: Vec<Added>) {
     let login = match super::auth_header(&server) {
         Ok(h) => h,
         Err(why) => {
-            let _ = request.respond(json_error(401, &reconnect(&server, &why)));
+            let (status, why) = if super::needs_login(&server.url) {
+                (401, reconnect(&server, &why))
+            } else {
+                (502, why)
+            };
+            let _ = request.respond(json_error(status, &why));
             return;
         }
     };
     let mut body = Vec::new();
     if request
         .as_reader()
-        .take(MAX_BODY)
+        .take(MAX_BODY + 1)
         .read_to_end(&mut body)
         .is_err()
     {
         let _ = request.respond(Response::empty(400));
+        return;
+    }
+    if body.len() as u64 > MAX_BODY {
+        let _ = request.respond(json_error(
+            413,
+            "That request is too big for trace's proxy.",
+        ));
         return;
     }
     let Ok(client) = client() else {
@@ -181,7 +193,7 @@ fn serve_from(mut request: Request, servers: Vec<Added>) {
 
 fn reconnect(server: &Added, why: &str) -> String {
     format!(
-        "{why} Connect {} again in trace: Integrations → MCP servers.",
+        "{why} Log in to {} again in trace: Integrations → MCP servers.",
         server.name
     )
 }

@@ -30,33 +30,34 @@ const PORT_FREED: Duration = Duration::from_secs(3);
 /// Said when a server can't register trace and knows no client for it.
 pub const NEEDS_CLIENT: &str = "needs-client-id";
 
-/// The client to log in as at `issuer`: one already registered, the one the
-/// user gave, a known one, or a new registration.
+/// The client to log in as: the one the user gave, else a new registration
+/// where the server takes them (one from before may be forgotten there, which
+/// only its own page would say), else one that has worked, or a known one.
+/// Nothing is saved yet: a login that fails on the server's page never comes
+/// back to say so, and a wrong client ID kept would be used on every retry.
 fn client(d: &oauth::Discovered, given: Option<&str>) -> Result<Client, String> {
     if let Some(id) = given.map(str::trim).filter(|s| !s.is_empty()) {
-        let c = Client {
-            client_id: id.to_string(),
-            client_secret: None,
-        };
-        store::save_client(&d.issuer, &c)?;
-        return Ok(c);
-    }
-    if let Some(c) = store::client_for(&d.issuer) {
-        return Ok(c);
-    }
-    let known = KNOWN_CLIENTS
-        .iter()
-        .find(|(issuer, _)| issuer.trim_end_matches('/') == d.issuer.trim_end_matches('/'));
-    if let Some((_, id)) = known {
         return Ok(Client {
             client_id: id.to_string(),
             client_secret: None,
         });
     }
-    let endpoint = d.registration_endpoint.as_deref().ok_or(NEEDS_CLIENT)?;
-    let c = oauth::register(endpoint)?;
-    store::save_client(&d.issuer, &c)?;
-    Ok(c)
+    let before = store::client_for(&d.issuer);
+    if let Some(endpoint) = d.registration_endpoint.as_deref() {
+        return oauth::register(endpoint).or_else(|why| before.ok_or(why));
+    }
+    if let Some(c) = before {
+        return Ok(c);
+    }
+    let known = KNOWN_CLIENTS
+        .iter()
+        .find(|(issuer, _)| issuer.trim_end_matches('/') == d.issuer.trim_end_matches('/'));
+    known
+        .map(|(_, id)| Client {
+            client_id: id.to_string(),
+            client_secret: None,
+        })
+        .ok_or_else(|| NEEDS_CLIENT.to_string())
 }
 
 /// Log trace in to `name` at `url` through the browser, and add it (keeping
@@ -70,13 +71,14 @@ pub fn connect(
     source: super::Source,
     logo: Option<String>,
 ) -> Result<Grant, String> {
+    let retired = super::catalog::by_url(url).map_or(&[][..], |k| k.replaces);
+    store::check_name(name, &[&[url], retired].concat())?;
     let grant = login(app, name, url, client_id)?;
     // Logged in: a server this one replaces goes, its switches carried over.
-    let retired = super::catalog::by_url(url).map_or(&[][..], |k| k.replaces);
     let all = super::added();
     let old = all
         .iter()
-        .find(|a| retired.iter().any(|r| same_url(r, &a.url)));
+        .find(|a| retired.iter().any(|r| super::same_url(r, &a.url)));
     if let Some(old) = old {
         store::remove(&old.url)?;
     }
@@ -114,8 +116,8 @@ fn login(app: &AppHandle, name: &str, url: &str, client_id: Option<&str>) -> Res
         .map_err(|e| format!("Couldn't open your browser: {e}"))?;
     let code = wait_for_code(&server, &state, &ticket)?;
     let tokens = oauth::exchange(&d, &client, &code, &verifier)?;
-    let grant = store::grant_from(name, url, &d, tokens);
-    store::save(&grant)?;
+    let grant = store::grant_from(name, url, &d, &client, tokens);
+    store::save_login(&grant)?;
     Ok(grant)
 }
 
@@ -137,11 +139,6 @@ fn listen(ticket: &Ticket) -> Result<tiny_http::Server, String> {
             }
         }
     }
-}
-
-fn same_url(a: &str, b: &str) -> bool {
-    a.trim_end_matches('/')
-        .eq_ignore_ascii_case(b.trim_end_matches('/'))
 }
 
 /// The page the browser lands on.
