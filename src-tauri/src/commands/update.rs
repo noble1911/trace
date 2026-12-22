@@ -24,8 +24,18 @@ pub async fn check_app_update(app: AppHandle) -> Result<Option<UpdateInfo>, Stri
     if cfg!(feature = "recording") {
         return Ok(None);
     }
+    // On Windows installing ends this process itself (`std::process::exit`), so
+    // nothing after it runs and the app never sees its exit event: without this,
+    // chat agents would carry on with no trace. It replaces the plugin's own hook,
+    // which only does the cleanup. Never called on macOS or Linux.
+    let leaving = app.clone();
     let updater = app
-        .updater()
+        .updater_builder()
+        .on_before_exit(move || {
+            crate::shutdown::wind_down(&leaving);
+            leaving.cleanup_before_exit();
+        })
+        .build()
         .map_err(|e| format!("Updater unavailable: {e}"))?;
     let update = updater
         .check()

@@ -101,6 +101,7 @@ src-tauri/src/
 ├── gallery/                # Gallery tab: sets, scanning, path containment, the `trace-img` protocol
 ├── repo_catalog/           # per-repo remote, checkouts, default branch + worktree setup hooks
 ├── interrupted.rs          # ledger of live agents; ones cut off by quit/update/crash are offered back
+├── shutdown.rs             # what trace does on its way out (quit, update): stops its agents
 ├── recap.rs                # each agent's saved recap + when the user last looked (recaps.json)
 ├── keep_awake.rs           # holds idle sleep off while an agent runs (port: platform::SleepInhibitor)
 ├── window_fit.rs           # puts trace's webview back over its window after a display change
@@ -217,8 +218,12 @@ sizes, which control to use, where panels go, how agent state is drawn — and r
 - **Interrupted agents:** `interrupted.rs` keeps `running-agents.json` (what each live agent was spawned
   with, and its pid). A natural exit removes the entry; quitting or an update restart (`shutting_down`)
   doesn't, so the next launch offers those agents back (`app/InterruptedAgents.tsx`). Resuming is
-  `spawn_in` again, which `--resume`s the saved conversation; entries whose pid is alive belong to another
-  running trace and are left alone.
+  `spawn_in` again, which `--resume`s the saved conversation. Each entry names the trace that started it
+  (pid + start time, `interrupted/orphans.rs`): an agent still running whose trace is gone is ended at launch
+  and offered back; one of another running trace is left alone, and starting its workspace here is refused
+  (`check_free`), since two agents on one conversation overwrite each other. Every way out goes through
+  `shutdown::wind_down`, including the updater's on Windows, where installing exits the process itself; a
+  kill-on-close job object there (`ProcessHost::end_with_trace`) covers a crash.
 - **Remote sessions:** a session can run in a Vercel sandbox (`ScratchSession.host`,
   `commands/session_host.rs`) behind the `execution::AgentHost` port, as a terminal (tmux over
   Vercel's PTY WebSocket) or a chat (`agent_session::process::ChatProcess` over a background

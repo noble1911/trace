@@ -42,14 +42,13 @@ pub mod recording;
 pub mod repo_catalog;
 pub mod saved_prompts;
 pub mod schedule;
+mod shutdown;
 pub mod skills;
 pub mod state;
 pub mod window_fit;
 pub mod workspace_dir;
 pub mod worktree_diff;
 pub mod worktree_files;
-
-use std::sync::atomic::Ordering;
 
 use state::AppState;
 use tauri::Manager;
@@ -365,14 +364,8 @@ pub fn run() {
                 tauri::RunEvent::Exit => eprintln!("[trace] exiting"),
                 _ => {}
             }
-            // Quitting or restarting for an update kills every agent; mark it, so
-            // they're remembered as interrupted rather than finished.
             if let tauri::RunEvent::Exit = event {
-                let state = app.state::<AppState>();
-                state.shutting_down.store(true, Ordering::SeqCst);
-                // A PTY's agent ends with its pseudo-terminal; a chat agent has to be stopped.
-                agent_session::runtime::stop_all_now(&state);
-                keep_awake::release_blocking();
+                shutdown::wind_down(app);
             }
         });
 }

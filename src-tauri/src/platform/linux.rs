@@ -42,6 +42,13 @@ fn path_without(path: &str, appdir: &str) -> String {
         .join(":")
 }
 
+/// The start time in a `/proc/<pid>/stat` line. Counted from the last `)`, since the
+/// program's name before it can hold spaces and brackets.
+fn start_ticks(stat: &str) -> Option<u64> {
+    let (_, fields) = stat.rsplit_once(')')?;
+    fields.split_whitespace().nth(19)?.parse().ok()
+}
+
 impl ProcessHost for Os {
     fn prepare(command: &mut Command) {
         if !in_appimage() {
@@ -57,6 +64,17 @@ impl ProcessHost for Os {
 
     fn is_alive(pid: u32) -> bool {
         unix::is_alive(pid)
+    }
+
+    /// Clock ticks since boot: field 22 of `/proc/<pid>/stat`.
+    fn started_at(pid: u32) -> Option<u64> {
+        start_ticks(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+    }
+
+    fn end_with_trace(_pid: u32) {}
+
+    fn end_orphan(pid: u32) {
+        unix::end_orphan(pid);
     }
 
     /// Closing the PTY hangs up the agent's whole session.
@@ -223,7 +241,14 @@ impl super::ports::AppViewLayout for Os {
 
 #[cfg(test)]
 mod tests {
-    use super::{inhibit_args, path_without};
+    use super::{inhibit_args, path_without, start_ticks};
+
+    #[test]
+    fn the_start_time_is_found_past_an_awkward_program_name() {
+        let after: Vec<String> = (3..=30).map(|field| field.to_string()).collect();
+        let stat = format!("42 (a) b (c) {}", after.join(" "));
+        assert_eq!(start_ticks(&stat), Some(22));
+    }
 
     #[test]
     fn the_inhibitor_holds_idle_sleep_only_and_ends_with_trace() {

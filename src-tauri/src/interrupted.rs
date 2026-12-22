@@ -18,6 +18,10 @@
 //! running subagents) marks it idle. One that was idle — done, or waiting on
 //! you — is left waiting.
 //!
+//! An agent can also outlive its trace (a crash, or anything that ends trace
+//! without its quit handler). [`orphans`] ends those, so they're offered back too
+//! rather than working on unseen.
+//!
 //! Scheduled runs (`sched:`) aren't listed: the scheduler owns their lifecycle.
 
 use std::collections::BTreeMap;
@@ -33,6 +37,10 @@ use crate::helpers::trace_dir;
 use crate::schedule::{now_secs, RUN_PREFIX};
 use crate::state::AppState;
 
+pub mod orphans;
+
+use orphans::ProcessRef;
+
 /// What an agent was started with — enough to start it again.
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +55,12 @@ pub struct AgentLaunch {
     /// The agent's process — still alive at launch means another trace (a dev
     /// build beside the installed one) is running it, so it wasn't interrupted.
     pub pid: Option<u32>,
+    /// When that process started, telling it from a later one with the same pid.
+    #[serde(default)]
+    pub born: Option<u64>,
+    /// The trace that started it. None in entries from before it was recorded.
+    #[serde(default)]
+    pub owner: Option<ProcessRef>,
     /// Mid-turn: started with a prompt, or a prompt submitted since its last
     /// turn ended. An entry from before this was tracked counts as busy.
     #[serde(default = "busy_if_unknown")]
@@ -54,6 +68,19 @@ pub struct AgentLaunch {
     /// Chat or terminal; entries from before this was recorded ran in a terminal.
     #[serde(default)]
     pub transport: crate::agent_session::transport::Transport,
+}
+
+impl AgentLaunch {
+    fn process(&self) -> Option<ProcessRef> {
+        self.pid.map(|pid| ProcessRef {
+            pid,
+            born: self.born,
+        })
+    }
+
+    fn is_running(&self) -> bool {
+        self.process().is_some_and(|p| p.is_running())
+    }
 }
 
 fn busy_if_unknown() -> bool {
@@ -95,6 +122,8 @@ pub fn record_start(mut launch: AgentLaunch, pid: Option<u32>) {
         return;
     }
     launch.pid = pid;
+    launch.born = pid.and_then(|pid| ProcessRef::of(pid).born);
+    launch.owner = Some(ProcessRef::of(std::process::id()));
     launch.started_at = now_secs();
     update(|agents| {
         agents.insert(launch.workspace_id.clone(), launch);
@@ -135,14 +164,21 @@ pub fn record_busy(workspace_id: &str, busy: bool) {
     });
 }
 
-/// At launch: move the agents the last session left behind into `interrupted`.
-/// Ones whose process is still alive belong to another running trace and stay
-/// in the ledger.
+/// Before starting an agent on this machine: an error if one is already running
+/// on the workspace outside this trace. A leftover of a trace that's gone is ended.
+pub fn check_free(workspace_id: &str) -> Result<(), String> {
+    entry(workspace_id).map_or(Ok(()), |agent| orphans::check_free(&agent))
+}
+
+/// At launch: move the agents the last session left behind into `interrupted`,
+/// ending any still running with no trace. Ones whose process is alive after
+/// that belong to another running trace and stay in the ledger.
 pub fn collect_at_launch(state: &AppState) {
+    orphans::end_all(&persist::read_or_log(&ledger_file()));
     let gone: BTreeMap<String, AgentLaunch> = update(|agents| {
         let (alive, gone) = std::mem::take(agents)
             .into_iter()
-            .partition(|(_, a)| a.pid.is_some_and(process_alive));
+            .partition(|(_, a)| a.is_running());
         *agents = alive;
         gone
     });
@@ -155,20 +191,18 @@ pub fn collect_at_launch(state: &AppState) {
 /// agent is running anywhere. A read failure is logged and lists none.
 pub fn live_anywhere() -> Vec<String> {
     let ledger: BTreeMap<String, AgentLaunch> = persist::read_or_log(&ledger_file());
-    alive_ids(&ledger, process_alive)
+    alive_ids(&ledger, AgentLaunch::is_running)
 }
 
-fn alive_ids(ledger: &BTreeMap<String, AgentLaunch>, alive: impl Fn(u32) -> bool) -> Vec<String> {
+fn alive_ids(
+    ledger: &BTreeMap<String, AgentLaunch>,
+    alive: impl Fn(&AgentLaunch) -> bool,
+) -> Vec<String> {
     ledger
         .values()
-        .filter(|a| a.pid.is_some_and(&alive))
+        .filter(|a| alive(a))
         .map(|a| a.workspace_id.clone())
         .collect()
-}
-
-fn process_alive(pid: u32) -> bool {
-    use crate::platform::{ports::ProcessHost, Os};
-    Os::is_alive(pid)
 }
 
 /// The agents interrupted last time, not yet resumed or dismissed.
@@ -192,7 +226,7 @@ pub type Interrupted = Mutex<Vec<AgentLaunch>>;
 mod tests {
     use super::*;
 
-    fn launch(cli: &str, busy: bool) -> AgentLaunch {
+    pub(super) fn launch(cli: &str, busy: bool) -> AgentLaunch {
         AgentLaunch {
             workspace_id: "TRACE-1".into(),
             cwd: "/tmp".into(),
@@ -202,6 +236,8 @@ mod tests {
             extra_args: Vec::new(),
             started_at: 0,
             pid: None,
+            born: None,
+            owner: None,
             busy,
             transport: Default::default(),
         }
@@ -227,7 +263,7 @@ mod tests {
             a.pid = pid;
             ledger.insert(id.to_string(), a);
         }
-        assert_eq!(alive_ids(&ledger, |pid| pid == 10), ["local-1"]);
+        assert_eq!(alive_ids(&ledger, |a| a.pid == Some(10)), ["local-1"]);
     }
 
     #[test]
@@ -236,5 +272,6 @@ mod tests {
             "provider":null,"extraArgs":[],"startedAt":0,"pid":null}"#;
         let a: AgentLaunch = serde_json::from_str(json).unwrap();
         assert!(a.busy);
+        assert!(a.owner.is_none() && a.born.is_none());
     }
 }

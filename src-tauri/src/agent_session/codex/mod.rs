@@ -170,8 +170,11 @@ fn spawn(spec: &LaunchSpec, server_args: &[String]) -> Result<Child, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    cmd.spawn()
-        .map_err(|e| format!("Couldn't start codex: {e}"))
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Couldn't start codex: {e}"))?;
+    Os::end_with_trace(child.id());
+    Ok(child)
 }
 
 fn pump_stderr(stderr: impl Read, tx: Sender<Cmd>) {

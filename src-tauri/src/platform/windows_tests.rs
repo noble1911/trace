@@ -74,6 +74,35 @@ fn stopping_a_tree_ends_its_root() {
     assert!(!Os::is_alive(pid));
 }
 
+/// What keeps an agent from outliving trace: trace's process going closes its handle.
+#[test]
+fn closing_a_kill_on_close_job_ends_what_joined_it() {
+    let mut child = crate::platform::test_process::slow()
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let job = windows_job::kill_on_close().unwrap();
+    assert!(windows_job::join(&job, child.id()));
+    assert!(child.try_wait().unwrap().is_none());
+    let closed = Instant::now();
+    drop(job);
+    child.wait().unwrap();
+    assert!(closed.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn a_process_keeps_its_start_time() {
+    let mut child = crate::platform::test_process::slow()
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let born = Os::started_at(child.id());
+    assert!(born.is_some() && born == Os::started_at(child.id()));
+    assert_ne!(born, Os::started_at(std::process::id()));
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
 #[test]
 fn sids_parse_from_whoami_csv() {
     assert_eq!(

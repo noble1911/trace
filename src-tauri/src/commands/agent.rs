@@ -71,6 +71,10 @@ pub(crate) fn spawn_in(
         true => transport::resolve(transport, transport::stored(&workspace_id), &cli),
         false => Transport::Terminal,
     };
+    // Two agents on one conversation and worktree overwrite each other's work.
+    if local {
+        crate::interrupted::check_free(&workspace_id)?;
+    }
     // A worktree of a repo the user added needs no "trust this folder?" stop, in
     // either transport (a chat agent can later open in the terminal).
     if cli == "claude" && local {
@@ -134,6 +138,8 @@ pub(crate) fn spawn_in(
         extra_args: extra_args.clone(),
         started_at: 0,
         pid: None,
+        born: None,
+        owner: None,
         // A prompt starts a turn; the hooks keep this current from here on.
         busy: prompt.is_some(),
         transport: Transport::Terminal,
