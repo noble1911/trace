@@ -161,3 +161,23 @@ fn stopping_a_sleeping_agent_frees_the_workspace() {
     assert!(agents.stop("ws"));
     assert!(!agents.is_running("ws"));
 }
+
+#[test]
+fn only_an_agent_thats_asleep_is_ended_for_a_finished_ticket() {
+    let agents = ChatAgents::default();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let i = start(&agents);
+    agents.register("ws", i, Box::new(Fake(stopped.clone())));
+    // Awake: it may be at work, whatever its ticket says.
+    assert!(agents.dormant().is_empty());
+    assert!(!agents.end_dormant("ws"));
+    assert!(!stopped.load(Ordering::SeqCst));
+    // Falling asleep: its process is still going.
+    agents.hibernate("ws", wake_spec());
+    assert!(!agents.end_dormant("ws"));
+    agents.ended("ws", i);
+    assert_eq!(agents.dormant(), ["ws"]);
+    assert!(agents.end_dormant("ws"));
+    assert!(!agents.is_running("ws"));
+    assert!(!agents.end_dormant("ws"));
+}

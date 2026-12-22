@@ -247,6 +247,30 @@ impl ChatAgents {
         )
     }
 
+    /// The workspaces whose agent is asleep, its process gone.
+    pub fn dormant(&self) -> Vec<String> {
+        let slots = self.slots.lock();
+        slots
+            .iter()
+            .filter(|(_, slot)| matches!(slot, Slot::Dormant { .. }))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// End the workspace's agent if it's asleep. False, changing nothing, when
+    /// it isn't (any more). The caller reports its exit.
+    pub fn end_dormant(&self, workspace_id: &str) -> bool {
+        // One lock for the look and the removal, or a message could wake it between.
+        let mut slots = self.slots.lock();
+        if !matches!(slots.get(workspace_id), Some(Slot::Dormant { .. })) {
+            return false;
+        }
+        slots.remove(workspace_id);
+        drop(slots);
+        crate::permissions::forget(workspace_id);
+        true
+    }
+
     /// Leave the workspace's agent running where it is (a remote one) and let
     /// go of it. False when it can't outlive trace; then nothing changes.
     pub fn detach(&self, workspace_id: &str) -> bool {

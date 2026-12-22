@@ -9,6 +9,7 @@
 //!
 //! - `registry`: the chat agents, starting, running or stopping.
 //! - `runtime`: starting and driving them; `sink`: what persists and emits their rows.
+//! - `sleep`: idle agents put to sleep; `finished`: ending those whose ticket is done.
 //! - `store`: the journal file; `settle`: rows a vanished process left open.
 //! - `backfill`: the conversation's turns from outside a chat run, added to it.
 //! - `transport`: whether each workspace runs as a chat or in the terminal.
@@ -22,6 +23,7 @@ pub mod brands;
 pub mod claude;
 pub mod codex;
 pub mod control;
+pub mod finished;
 pub mod journal;
 pub mod options;
 pub mod process;

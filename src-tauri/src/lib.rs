@@ -86,6 +86,8 @@ pub fn run() {
             schedule::runner::start(app.handle().clone());
             // Idle-workspace cleanup; a no-op until enabled in Settings.
             cleanup::runner::start(app.handle().clone());
+            // A finished ticket's sleeping agent is let go.
+            agent_session::finished::start(app.handle().clone());
             // The computer stays awake while agents run, unless switched off in Settings.
             keep_awake::start(app.handle().clone());
             // The peer server: listens on the Tailscale IP while Settings has it on.
