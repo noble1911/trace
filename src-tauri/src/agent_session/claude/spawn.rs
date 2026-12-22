@@ -31,6 +31,21 @@ const STREAM_FLAGS: [&str; 9] = [
 /// agent on this machine: a sandbox picks its own permissions.
 const ALLOW_BYPASS: &str = "--allow-dangerously-skip-permissions";
 
+/// Offers the agent Claude Code's Artifact tools (pages published on claude.ai).
+/// The terminal has them by default, but `-p` leaves them out unless this is set,
+/// as if no one were there to see the page. The user's own off
+/// switches (`enableArtifact`, `CLAUDE_CODE_DISABLE_ARTIFACT`) still win.
+const ARTIFACT_ENV: &str = "CLAUDE_CODE_ARTIFACT";
+
+/// The environment of a chat `claude` on this machine: every agent's, plus what
+/// the terminal has and `-p` doesn't. A value the user set themselves stands.
+fn chat_env(overrides: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut env = build_effective_cli_env(overrides);
+    env.entry(ARTIFACT_ENV.to_string())
+        .or_insert_with(|| "1".to_string());
+    env
+}
+
 /// The flags every chat `claude` gets before its conversation flag, wherever
 /// it runs: the stream-json protocol, the model, and the workspace's effort and
 /// permission mode.
@@ -52,7 +67,7 @@ pub(super) fn extra_args(spec: &LaunchSpec) -> Vec<String> {
 /// The `claude` process, through `platform::process` like every spawn.
 pub(super) fn spawn(spec: &LaunchSpec) -> Result<Child, String> {
     let overrides: HashMap<String, String> = spec.env.iter().cloned().collect();
-    let env = build_effective_cli_env(&overrides);
+    let env = chat_env(&overrides);
     let cli =
         find_cli_with_env("claude", Some(&env)).ok_or("Could not find the `claude` CLI on PATH")?;
     let cwd = spec.cwd.to_string_lossy().into_owned();
@@ -138,5 +153,15 @@ mod tests {
         let s = spec(&["--dangerously-skip-permissions"], AgentOptions::default());
         assert_eq!(&stream_args(&s)[STREAM_FLAGS.len()..], ["--model", "opus"]);
         assert_eq!(extra_args(&s), ["--dangerously-skip-permissions"]);
+    }
+
+    #[test]
+    fn a_chat_agent_is_offered_artifacts_unless_the_user_said_no() {
+        let off = HashMap::from([(ARTIFACT_ENV.to_string(), "0".to_string())]);
+        assert_eq!(chat_env(&off)[ARTIFACT_ENV], "0");
+        // The user's own shell may set it; otherwise it's on.
+        let shell = build_effective_cli_env(&HashMap::new());
+        let expected = shell.get(ARTIFACT_ENV).map_or("1", String::as_str);
+        assert_eq!(chat_env(&HashMap::new())[ARTIFACT_ENV], expected);
     }
 }
