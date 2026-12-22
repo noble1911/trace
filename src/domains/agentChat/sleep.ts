@@ -8,7 +8,8 @@ import { sleepers } from "./sleepers";
 // agent Ready for longer than Settings' "Put idle chat agents to sleep" is
 // asked to sleep; the backend says no unless it's a local chat agent with
 // nothing at work or in the background (`agent_session::sleep`). Asleep it's
-// still Ready everywhere, and the next message wakes it.
+// still Ready everywhere, and the next message wakes it. A ticket's agent asleep
+// once its ticket is done is ended (`agent_session::finished`).
 
 const SWEEP_MS = 60_000;
 
