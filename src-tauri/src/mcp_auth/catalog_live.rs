@@ -69,3 +69,56 @@ fn mcp_live_catalog_every_server_connects_as_listed() {
     }
     assert!(broken.is_empty(), "not connectable as listed: {broken:?}");
 }
+
+/// The servers in this machine's Claude config, read-only (it registers nothing):
+/// `cargo test mcp_live_discover -- --ignored --nocapture`.
+#[test]
+#[ignore = "reaches the configured MCP servers"]
+fn mcp_live_discover_every_configured_server() {
+    let servers = super::servers::discover();
+    assert!(!servers.is_empty(), "no HTTP MCP servers configured here");
+    for s in servers {
+        match super::oauth::discover(&s.url) {
+            Ok(d) => println!(
+                "{:16} issuer {:40} register {:5} scopes {:?} resource {}",
+                s.name,
+                d.issuer,
+                d.registration_endpoint.is_some(),
+                d.scopes,
+                d.resource
+            ),
+            Err(e) => println!("{:16} {e}", s.name),
+        }
+    }
+}
+
+/// Every login trace holds, renewed if it's due just as a call through the proxy
+/// would: `cargo test mcp_live_logins -- --ignored --nocapture`. No token is printed.
+#[test]
+#[ignore = "renews trace's saved MCP logins when they're due"]
+fn mcp_live_logins_still_good() {
+    for server in super::added() {
+        match super::auth_header(&server) {
+            Ok(_) => println!("ok   {}", server.name),
+            Err(why) => println!("FAIL {}: {why}", server.name),
+        }
+    }
+}
+
+/// What adding a server by hand makes of real ones, good and bad:
+/// `cargo test mcp_live_probe -- --ignored --nocapture`.
+#[test]
+#[ignore = "reaches real MCP servers"]
+fn mcp_live_probe_tells_servers_apart() {
+    use super::probe::{ask, Answer};
+    assert_eq!(ask("https://mcp.sentry.dev/mcp", None), Ok(Answer::Login));
+    assert_eq!(ask("https://mcp.context7.com/mcp", None), Ok(Answer::Ready));
+    let bad_key = ("Authorization".to_string(), "Bearer nope".to_string());
+    for (url, key) in [
+        ("https://api.githubcopilot.com/mcp/", Some(&bad_key)),
+        ("https://example.com/mcp", None),
+        ("https://no-such-host.invalid/mcp", None),
+    ] {
+        println!("{url}: {}", ask(url, key).expect_err(url));
+    }
+}

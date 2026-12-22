@@ -31,6 +31,8 @@ export interface McpServerStatus {
   expiresAt: number | null;
   /** trace renews it without the browser. */
   refreshable: boolean;
+  /** Its login expired and can't be renewed: only logging in again brings it back. */
+  needsLogin: boolean;
   /** The service retired this URL for this one: connecting there replaces it. */
   replacedBy: string | null;
 }

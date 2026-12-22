@@ -2,14 +2,9 @@ import { useState } from "react";
 import { toast } from "@/app/toast";
 import { BusyLabel } from "@/components/BusyLabel";
 import { Modal } from "@/components/Modal";
-import {
-  isLoginCancelled,
-  type McpServerStatus,
-  mcpAdd,
-  NEEDS_CLIENT_ID,
-  REDIRECT_URI,
-} from "@/ipc/mcp";
+import { isLoginCancelled, type McpServerStatus, mcpAdd, NEEDS_CLIENT_ID } from "@/ipc/mcp";
 import { CancelLogin } from "./CancelLogin";
+import { ClientIdField } from "./ClientIdField";
 import { freeName, type SelfHostedService, serverUrl } from "./selfHosted";
 
 interface Props {
@@ -117,19 +112,12 @@ export function AddMcpDialog({ onClose, onAdded, service, taken = [] }: Props) {
           </div>
         )}
         {needsClient && (
-          <div className="field">
-            <label htmlFor="mcp-add-client">Client ID</label>
-            <input
-              id="mcp-add-client"
-              autoComplete="off"
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-            />
-            <span className="hint">
-              This server can't register trace itself. Register trace with it once, as a public
-              client (no secret) with redirect <code>{REDIRECT_URI}</code>, and paste its client ID.
-            </span>
-          </div>
+          <ClientIdField
+            id="mcp-add-client"
+            host="This server"
+            value={clientId}
+            onChange={setClientId}
+          />
         )}
         <div className="ig-form-foot">
           <CancelLogin waiting={busy && !key.trim()} />

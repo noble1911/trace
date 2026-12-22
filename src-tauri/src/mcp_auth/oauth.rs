@@ -158,24 +158,6 @@ fn strings(v: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whether `server` asks for a login: it answers an unauthenticated MCP
-/// `initialize` with 401. A server that can't be reached counts as no.
-pub fn needs_login(server: &str) -> bool {
-    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": { "protocolVersion": "2025-06-18", "capabilities": {},
-                    "clientInfo": { "name": "trace", "version": env!("CARGO_PKG_VERSION") } } });
-    http()
-        .ok()
-        .and_then(|c| {
-            c.post(server)
-                .header("Accept", "application/json, text/event-stream")
-                .json(&body)
-                .send()
-                .ok()
-        })
-        .is_some_and(|r| r.status() == reqwest::StatusCode::UNAUTHORIZED)
-}
-
 /// Register trace with a server that lets clients register themselves.
 pub fn register(endpoint: &str) -> Result<Client, String> {
     let body = json!({
@@ -236,21 +218,47 @@ pub fn authorize_url(d: &Discovered, client: &Client, verifier: &str, state: &st
     url.to_string()
 }
 
+/// Why a token endpoint gave no tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenError {
+    /// It said no: asking again with the same grant won't change that.
+    Refused(String),
+    /// It couldn't be asked, or couldn't answer: later may work.
+    Unavailable(String),
+}
+
+impl std::fmt::Display for TokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TokenError::Refused(why) => write!(f, "The server refused: {why}."),
+            TokenError::Unavailable(why) => f.write_str(why),
+        }
+    }
+}
+
 fn token_request(
     token_endpoint: &str,
     client: &Client,
     mut form: Vec<(&str, String)>,
-) -> Result<Tokens, String> {
+) -> Result<Tokens, TokenError> {
     form.push(("client_id", client.client_id.clone()));
     if let Some(secret) = &client.client_secret {
         form.push(("client_secret", secret.clone()));
     }
-    let res = http()?
+    let res = http()
+        .map_err(TokenError::Unavailable)?
         .post(token_endpoint)
         .form(&form)
         .send()
-        .map_err(|e| format!("Couldn't reach the server: {}", e.without_url()))?;
+        .map_err(|e| {
+            TokenError::Unavailable(format!("Couldn't reach the server: {}", e.without_url()))
+        })?;
     let status = res.status();
+    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(TokenError::Unavailable(format!(
+            "The server is having trouble ({status})."
+        )));
+    }
     if !status.is_success() {
         // The body can say why (`invalid_grant`); it never holds a token.
         let why = res
@@ -258,10 +266,11 @@ fn token_request(
             .ok()
             .and_then(|v| v["error"].as_str().map(str::to_string))
             .unwrap_or_else(|| status.to_string());
-        return Err(format!("The server refused: {why}."));
+        return Err(TokenError::Refused(why));
     }
-    res.json::<Tokens>()
-        .map_err(|_| "The server's token answer wasn't readable.".to_string())
+    res.json::<Tokens>().map_err(|_| {
+        TokenError::Unavailable("The server's token answer wasn't readable.".to_string())
+    })
 }
 
 /// Swap the code the browser brought back for tokens.
@@ -282,6 +291,7 @@ pub fn exchange(
             ("resource", d.resource.clone()),
         ],
     )
+    .map_err(|e| e.to_string())
 }
 
 /// New tokens for a refresh token.
@@ -290,7 +300,7 @@ pub fn refresh(
     client: &Client,
     resource: &str,
     refresh_token: &str,
-) -> Result<Tokens, String> {
+) -> Result<Tokens, TokenError> {
     token_request(
         token_endpoint,
         client,
@@ -369,30 +379,5 @@ mod tests {
             client_secret: Some("shh".into()),
         };
         assert!(!format!("{c:?}").contains("shh"));
-    }
-}
-
-/// Against the servers configured on this machine (ignored; read-only, it
-/// registers nothing): `cargo test mcp_live_discover -- --ignored --nocapture`.
-#[cfg(test)]
-mod live {
-    #[test]
-    #[ignore = "reaches the configured MCP servers"]
-    fn mcp_live_discover_every_configured_server() {
-        let servers = super::super::servers::discover();
-        assert!(!servers.is_empty(), "no HTTP MCP servers configured here");
-        for s in servers {
-            match super::discover(&s.url) {
-                Ok(d) => println!(
-                    "{:16} issuer {:40} register {:5} scopes {:?} resource {}",
-                    s.name,
-                    d.issuer,
-                    d.registration_endpoint.is_some(),
-                    d.scopes,
-                    d.resource
-                ),
-                Err(e) => println!("{:16} {e}", s.name),
-            }
-        }
     }
 }

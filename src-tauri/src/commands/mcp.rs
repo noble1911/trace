@@ -7,7 +7,7 @@
 use tauri::AppHandle;
 
 use crate::mcp_auth::catalog::{self, Auth};
-use crate::mcp_auth::{self, flow, oauth, pending, store, ServerStatus, Source};
+use crate::mcp_auth::{self, flow, pending, probe, same_url, store, ServerStatus, Source};
 
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -66,6 +66,7 @@ pub async fn mcp_connect(
 
 /// Add your own: by URL, with a name for its tools. With a key, it's sent as
 /// `header`; without, trace logs in if the server asks for it, else adds it open.
+/// The server is asked first: one that isn't there, or refuses the key, isn't added.
 /// `logo` names the service, when it's added from a self-hosted service's card.
 #[tauri::command]
 pub async fn mcp_add(
@@ -87,6 +88,8 @@ pub async fn mcp_add(
         if crate::helpers::slugify(&name).is_empty() {
             return Err("Give it a name: its tools are called by it.".to_string());
         }
+        let url = known_spelling(url);
+        store::check_name(&name, &[&url])?;
         let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
         if key.is_some() {
             add_plain(
@@ -98,7 +101,7 @@ pub async fn mcp_add(
                 Source::Custom,
                 logo,
             )?;
-        } else if oauth::needs_login(&url) {
+        } else if probe::ask(&url, None)? == probe::Answer::Login {
             flow::connect(
                 &app,
                 &name,
@@ -113,6 +116,17 @@ pub async fn mcp_add(
         Ok(mcp_auth::statuses())
     })
     .await
+}
+
+/// `url` as trace already has it, listed or added, if it's a server it knows:
+/// the same one typed with another trailing slash would be added beside it.
+fn known_spelling(url: String) -> String {
+    let added = mcp_auth::added().into_iter().map(|a| a.url);
+    let listed = catalog::by_url(&url).map(|k| k.url.to_string());
+    added
+        .chain(listed)
+        .find(|u| same_url(u, &url))
+        .unwrap_or(url)
 }
 
 /// Add a server that needs no browser: open, or a pasted key.
@@ -135,7 +149,9 @@ fn add_plain(
             } else {
                 value
             };
-            Some((header, value))
+            let key = (header, value);
+            probe::ask(url, Some(&key))?;
+            Some(key)
         }
         _ => None,
     };
