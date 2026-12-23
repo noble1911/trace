@@ -27,6 +27,7 @@ pub mod finished;
 pub mod journal;
 pub mod options;
 pub mod process;
+pub mod prompt;
 pub mod registry;
 pub mod runtime;
 pub mod settle;
@@ -61,6 +62,9 @@ pub struct LaunchSpec {
     /// The workspace's picked effort and permission mode (its model is
     /// `model`, already resolved against the provider).
     pub options: AgentOptions,
+    /// The journal's subagent rows, settled: an agent can wake one of its
+    /// finished subagents after a restart, and that row is the one that carries on.
+    pub subagents: Vec<JournalRow>,
     /// trace's own tools, served over the agent's control channel, for an
     /// agent the loopback endpoint can't reach (one in a sandbox). None: the
     /// agent gets them through `--mcp-config` as usual, or not at all.

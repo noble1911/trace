@@ -8,6 +8,8 @@
 //! - `task_started` names the task (for `stop_task`) and says whether it's in
 //!   the background; `task_progress` gives its activity, tool count and time;
 //!   `task_notification` ends it: completed (with its report), failed, stopped.
+//! - `task_id` is what names a subagent for good: woken by a later message, it
+//!   reports under that message's call instead of its own (`woken`).
 //! - The call's own `tool_result` can come before or after that end (and comes
 //!   at once for a background agent), so the row stays open until both have.
 
@@ -16,9 +18,12 @@ use serde_json::Value;
 use super::{Out, Translator};
 use crate::agent_session::claude::handback;
 use crate::agent_session::claude::prompts::str_at;
-use crate::agent_session::journal::{cap, JournalBody, Subagent, SubagentState, ToolState};
+use crate::agent_session::claude::prompts::Asker;
+use crate::agent_session::journal::{
+    cap, JournalBody, JournalRow, Subagent, SubagentState, ToolState,
+};
 
-/// What the translator keeps about a subagent while its row is open.
+/// What the translator keeps about a subagent.
 pub(super) struct SubRun {
     /// The turn its rows are filed under.
     pub turn: String,
@@ -29,6 +34,8 @@ pub(super) struct SubRun {
     pub call_done: bool,
     /// Its `task_notification` came (or no task events will: none started).
     pub task_done: bool,
+    /// Its row, once closed: it's reopened if the subagent is woken.
+    pub row: Option<JournalRow>,
 }
 
 /// A Task/Agent call's subagent, from its input, before Claude says more.
@@ -55,30 +62,39 @@ impl Translator {
     }
 
     pub(super) fn started_subagent(&mut self, call_id: &str, turn: &str, out: &mut Vec<Out>) {
+        // Its task may have been reported before the call that started it.
+        let task_id = self
+            .not_a_task(call_id, out)
+            .or_else(|| self.subagents.get(call_id)?.task_id.clone());
+        if let Some(task) = &task_id {
+            self.tasks.insert(task.clone(), call_id.to_string());
+        }
         let run = SubRun {
             turn: turn.to_string(),
-            task_id: None,
+            task_id: task_id.clone(),
             running: true,
             call_done: false,
             task_done: false,
+            row: None,
         };
         self.subagents.insert(call_id.to_string(), run);
-        self.not_a_task(call_id);
+        if task_id.is_some() {
+            self.update_subagent(call_id, out, |s| s.task_id = task_id);
+        }
         self.count_subagents(out);
     }
 
     /// `system` `task_*` lines about a subagent.
     pub(super) fn task_event(&mut self, m: &Value, subtype: &str, out: &mut Vec<Out>) {
-        let call = str_at(m, "tool_use_id").map(str::to_string).or_else(|| {
-            str_at(m, "task_id")
-                .and_then(|t| self.tasks.get(t))
-                .cloned()
-        });
         // Background shells, monitors and workflows report as tasks too (`tasks`).
-        let Some(call) = call.filter(|c| self.subagents.contains_key(c)) else {
+        let known = self.subagent_named(m);
+        let Some(call) = known.or_else(|| self.unseen_subagent(m, subtype, out)) else {
             self.other_task(m, subtype, out);
             return;
         };
+        if matches!(subtype, "task_started" | "task_progress") {
+            self.wake_subagent(&call, out);
+        }
         let usage = &m["usage"];
         let tool_uses = usage["tool_uses"].as_u64().map(|n| n as u32);
         let duration = usage["duration_ms"].as_u64();
@@ -93,7 +109,9 @@ impl Translator {
                 let background = m["is_backgrounded"].as_bool().unwrap_or(false);
                 let kind = str_at(m, "subagent_type").map(str::to_string);
                 let about = str_at(m, "description").map(str::to_string);
+                let task = str_at(m, "task_id").map(str::to_string);
                 self.update_subagent(&call, out, |s| {
+                    s.task_id = task.or(s.task_id.take());
                     s.background |= background;
                     s.agent_type = s.agent_type.take().or(kind);
                     s.description = s.description.take().or(about);
@@ -107,6 +125,9 @@ impl Translator {
                     s.duration_ms = duration.or(s.duration_ms);
                 });
             }
+            "task_updated" if m["patch"]["is_backgrounded"].as_bool() == Some(true) => {
+                self.update_subagent(&call, out, |s| s.background = true);
+            }
             "task_notification" => {
                 let state = match str_at(m, "status") {
                     Some("completed") => SubagentState::Completed,
@@ -119,6 +140,8 @@ impl Translator {
                     .flatten()
                     .filter(|s| !s.is_empty())
                     .map(|s| cap(&s));
+                // Claude's list can say it's over before this line says how.
+                self.reopen_row(&call);
                 self.update_subagent(&call, out, |s| {
                     s.state = state;
                     s.result = report.or(s.result.take());
@@ -130,6 +153,7 @@ impl Translator {
                     run.task_done = true;
                 }
                 self.end_children(&call, out);
+                self.cancel_prompts_of(&call, out);
                 self.maybe_close_subagent(&call);
                 self.count_subagents(out);
             }
@@ -221,15 +245,26 @@ impl Translator {
     }
 
     /// Every subagent still running ends as `state` (the turn was cut short, or
-    /// Claude went away): its open calls fail and its row closes.
-    pub(super) fn end_subagents(&mut self, state: SubagentState, out: &mut Vec<Out>) {
+    /// Claude went away): its open calls fail and its row closes. Without `all`,
+    /// ones in the background carry on.
+    pub(super) fn end_subagents(&mut self, state: SubagentState, all: bool, out: &mut Vec<Out>) {
         let running: Vec<String> = self
             .subagents
             .iter()
-            .filter(|(_, r)| r.running)
+            .filter(|(c, r)| r.running && (all || !self.outlives_turn(c)))
             .map(|(c, _)| c.clone())
             .collect();
-        for call in running {
+        self.end_these(running, state, out);
+    }
+
+    /// End these running subagents as `state`.
+    pub(super) fn end_these(
+        &mut self,
+        calls: Vec<String>,
+        state: SubagentState,
+        out: &mut Vec<Out>,
+    ) {
+        for call in calls {
             self.tools.remove(&call);
             let row = self.book.update(&format!("tool:{call}"), |body| {
                 if let JournalBody::Tool(t) = body {
@@ -249,12 +284,24 @@ impl Translator {
                 run.call_done = true;
             }
             self.end_children(&call, out);
+            self.cancel_prompts_of(&call, out);
             self.maybe_close_subagent(&call);
         }
         self.count_subagents(out);
     }
 
-    fn update_subagent(&mut self, call: &str, out: &mut Vec<Out>, f: impl FnOnce(&mut Subagent)) {
+    /// Its prompts have nobody waiting on them any more.
+    fn cancel_prompts_of(&mut self, call: &str, out: &mut Vec<Out>) {
+        let asker = Asker::Subagent(Some(call.to_string()));
+        self.cancel_prompts(|p| p.asker == asker, out);
+    }
+
+    pub(super) fn update_subagent(
+        &mut self,
+        call: &str,
+        out: &mut Vec<Out>,
+        f: impl FnOnce(&mut Subagent),
+    ) {
         let row = self.book.update(&format!("tool:{call}"), |body| {
             if let JournalBody::Tool(t) = body {
                 if let Some(s) = t.subagent.as_mut() {
@@ -272,7 +319,10 @@ impl Translator {
             .get(call)
             .is_some_and(|r| r.call_done && r.task_done)
         {
-            self.book.retire(&format!("tool:{call}"));
+            let row = self.book.retire(&format!("tool:{call}"));
+            if let (Some(row), Some(run)) = (row, self.subagents.get_mut(call)) {
+                run.row = Some(row);
+            }
         }
     }
 

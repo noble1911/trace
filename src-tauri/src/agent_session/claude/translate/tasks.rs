@@ -6,8 +6,8 @@
 //! running dev server or a workflow the agent "handed off to" was invisible.
 //! They go out as `SessionInfo::background`, which the chat's fact strip lists.
 //!
-//! - `task_started` adds one, unless it belongs to another task (a workflow's
-//!   own agents name a `parent_task_id`). A foreground one (a Bash call the
+//! - `task_started` adds one, unless it belongs to a task that isn't an agent (a
+//!   workflow's own agents name a `parent_task_id`). A foreground one (a Bash call the
 //!   turn is waiting on) is held back until it's backgrounded or its turn ends.
 //! - `task_updated` with an ending `status`, or `task_notification`, removes it.
 //! - Claude going away removes them all: they went with its process.
@@ -53,7 +53,14 @@ impl Translator {
         };
         match subtype {
             "task_started" => {
-                if m.get("parent_task_id").is_some_and(|p| !p.is_null()) {
+                let of_agent = |p: &str| {
+                    self.tasks.contains_key(p)
+                        || self
+                            .background
+                            .get(p)
+                            .is_some_and(|r| r.task.kind == TaskKind::Agent)
+                };
+                if str_at(m, "parent_task_id").is_some_and(|p| !of_agent(p)) {
                     return;
                 }
                 let description = str_at(m, "description")
@@ -92,10 +99,13 @@ impl Translator {
     }
 
     /// A Task/Agent call turned out to start a subagent: it has its own card,
-    /// so it isn't listed here too, whichever line came first.
-    pub(super) fn not_a_task(&mut self, call_id: &str) {
-        self.background
-            .retain(|_, r| r.task.call_id.as_deref() != Some(call_id));
+    /// so it isn't listed here too, whichever line came first. Its task id, if
+    /// the task's came first.
+    pub(super) fn not_a_task(&mut self, call_id: &str, out: &mut Vec<Out>) -> Option<String> {
+        let id = self.task_of_call(call_id)?.to_string();
+        self.background.remove(&id);
+        self.publish_tasks(out);
+        Some(id)
     }
 
     /// The turn ended: what it left running is in the background now.

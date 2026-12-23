@@ -120,6 +120,7 @@ mod tests {
             extra_args: extra.iter().map(|s| s.to_string()).collect(),
             env: vec![],
             next_seq: 0,
+            subagents: Vec::new(),
             options,
             tools: None,
         }

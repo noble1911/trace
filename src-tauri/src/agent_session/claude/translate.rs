@@ -25,6 +25,7 @@ mod stream;
 mod subagents;
 mod tasks;
 mod turn;
+mod woken;
 
 use std::collections::{HashMap, HashSet};
 
@@ -218,9 +219,7 @@ impl Translator {
                         }
                     } else if !tools::is_quiet(&name) {
                         let subagent = subagents::subagent_of(&name, &input).map(Box::new);
-                        if subagent.is_some() {
-                            self.started_subagent(&call_id, &turn, out);
-                        }
+                        let starts = subagent.is_some();
                         let body = JournalBody::Tool(ToolCall {
                             call_id: call_id.clone(),
                             name: name.clone(),
@@ -232,6 +231,9 @@ impl Translator {
                         });
                         let id = format!("tool:{call_id}");
                         out.push(Out::Row(self.book.put(&id, Some(&turn), body)));
+                        if starts {
+                            self.started_subagent(&call_id, &turn, out);
+                        }
                     }
                     let parent = parent.clone();
                     self.tools.insert(

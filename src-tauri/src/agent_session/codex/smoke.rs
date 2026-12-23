@@ -75,6 +75,7 @@ fn a_real_codex_turn_approval_and_interrupt() {
             .to_vec(),
         env: vec![],
         next_seq: 0,
+        subagents: Vec::new(),
         options: Default::default(),
         tools: None,
     };

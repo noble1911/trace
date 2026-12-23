@@ -8,6 +8,7 @@ use serde_json::json;
 mod replay;
 mod subagents;
 mod tasks;
+mod woken;
 
 use super::translate::Translator;
 use crate::agent_session::journal::*;

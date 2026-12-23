@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 
 use super::{message, OpenTurn, Out, Translator};
-use crate::agent_session::claude::prompts::{self, str_at};
+use crate::agent_session::claude::prompts::{self, str_at, Asker, Pending};
 use crate::agent_session::journal::{
     Answer, JournalBody, Resolution, Role, SubagentState, Tone, ToolState, Turn, TurnState, Usage,
 };
@@ -112,7 +112,8 @@ impl Translator {
             self.end_turn(state, None, None, &mut out);
         }
         // Background subagents and tasks went with the process.
-        self.end_subagents(SubagentState::Stopped, &mut out);
+        self.end_subagents(SubagentState::Stopped, true, &mut out);
+        self.cancel_prompts(|_| true, &mut out);
         self.end_tasks(&mut out);
         if let Some(reason) = reason {
             self.status(reason, Tone::Error, &mut out);
@@ -183,17 +184,18 @@ impl Translator {
             }
         }
         self.streamed.clear();
-        let open: Vec<String> = self.pending.keys().cloned().collect();
-        for request_id in open {
-            self.cancel_prompt(&request_id, out);
-        }
+        // A background subagent goes on after the turn, and so does its prompt.
+        self.cancel_prompts(|p| p.asker == Asker::Main, out);
         // A finished turn can leave a background tool running; one cut short can't.
-        // Claude's interrupt stops every subagent, background ones too.
+        // Claude's interrupt stops every subagent, background ones too, but a turn
+        // that fails (an API error, a limit) only takes the ones it waited on.
         if state != TurnState::Completed {
-            self.end_subagents(SubagentState::Stopped, out);
-            let running = self
-                .book
-                .open_ids(|b| matches!(b, JournalBody::Tool(t) if t.state == ToolState::Running));
+            let all = state == TurnState::Interrupted;
+            self.end_subagents(SubagentState::Stopped, all, out);
+            let running = self.book.open_ids(|b| {
+                matches!(b, JournalBody::Tool(t) if t.state == ToolState::Running
+                    && !t.parent_call_id.as_deref().is_some_and(|p| self.is_running_subagent(p)))
+            });
             for id in running {
                 let row = self.book.update(&id, |body| {
                     if let JournalBody::Tool(t) = body {
@@ -216,6 +218,19 @@ impl Translator {
         out.push(Out::Row(self.book.put(&id, Some(&turn.id), body)));
         self.book.retire(&id);
         self.set_info(out, |i| i.busy = false);
+    }
+
+    /// Withdraw every open prompt `which` picks: whoever asked is gone.
+    pub(super) fn cancel_prompts(&mut self, which: impl Fn(&Pending) -> bool, out: &mut Vec<Out>) {
+        let gone: Vec<String> = self
+            .pending
+            .iter()
+            .filter(|(_, p)| which(p))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for request_id in gone {
+            self.cancel_prompt(&request_id, out);
+        }
     }
 
     /// Claude withdrew a prompt (or its turn ended unanswered).

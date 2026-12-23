@@ -46,6 +46,12 @@ diffs and approvals) whose `parentCallId` names that call; its brief is the call
 A background subagent's rows can land after its turn ended: they keep the `turnId` of the turn
 that started it, and never open a turn.
 
+A finished subagent can be woken by a later message (Claude's `SendMessage`). It carries on in the
+same row: `state` is running again, `resumedAt` says since when, and `taskId` (the agent's own id
+for it) is how it's recognised, after a restart too (`LaunchSpec::subagents`). An `approval` or
+`question` from a subagent names it in `parentCallId`, since its own call may not be in the
+journal; it stays open when a turn ends, and closes with the subagent.
+
 Plans and diffs are adapter output, not UI guesses: Claude's `TodoWrite` and Codex's plan updates
 both become `plan`; Claude's `Edit`/`Write` and Codex's file changes both become `diff`.
 
@@ -124,13 +130,16 @@ The translator (`translate`) is pure and replayed in tests against recorded stre
 | `assistant` `tool_use` | `tool`, running; `parentCallId` from `parent_tool_use_id` |
 | … Task / Agent | plus `subagent` (kind, description, background from the input); its row stays open until the subagent ends |
 | `assistant` text / thinking with `parent_tool_use_id` | `message` with `parentCallId` (a subagent's words never stream: these lines are the only copy) |
-| `system` `task_started` / `task_progress` / `task_notification` | that call's `subagent`: Claude's task id (for `stop_task`) and `is_backgrounded`; `activity`, tool count, time; the end (completed with `summary` as `result`, failed, stopped) |
+| `system` `task_started` / `task_progress` / `task_notification` | that call's `subagent`: Claude's task id (for `stop_task`) and `is_backgrounded`; `activity`, tool count, time; the end (completed with `summary` as `result`, failed, stopped). Matched by `task_id` first: a woken subagent's lines name the `SendMessage` call (`translate/woken.rs`) |
+| … `task_started` with a `parent_task_id` whose call was never reported | a `tool` row made from it: Claude streams no lines from inside a nested subagent (`subagent_nested_ask.jsonl`) |
+| `system` `background_tasks_changed` | Claude's whole list of background tasks: a subagent in it is running, a background one missing from it has ended |
 | … `task_*` / `task_updated` for any other task (`task_type` `local_bash`, `monitor_*`, `local_workflow`, …) | `SessionInfo.background` (`claude/translate/tasks.rs`); a foreground shell only once backgrounded or its turn ends; one with a `parent_task_id` belongs to that task |
 | `user` `tool_result` | that `tool` completed or failed, output capped |
 | … for Edit, MultiEdit, Write | plus `diff`: `before`/`after` from the input, `patch` from `structuredPatch`, Write's add vs edit from `tool_use_result.type` |
 | `tool_use` TodoWrite | `plan`, one per turn (no tool row) |
 | `control_request` `can_use_tool` | `approval`: allow once, one "always" option per `permission_suggestions` entry (sent back as `updatedPermissions`), deny (with the note as its message) |
 | … for AskUserQuestion | `question`; the answer goes back as `updatedInput.answers`, keyed by question text, several labels joined with ", " |
+| `can_use_tool` with an `agent_id` | the prompt's `parentCallId`: that subagent's (its task id) |
 | `control_cancel_request` | that prompt cancelled |
 | `result` | `turn` with `usage`; `costUsd` is the turn's share of the cumulative `total_cost_usd`; interrupted if trace asked or `terminal_reason` is `aborted_*`; an error result adds a `status` |
 | `system` `init`, `rate_limit_event` | `SessionInfo`: model, session id, slash commands, `unifiedWindows` limits |
@@ -337,7 +346,9 @@ context-window size, Codex's own slash commands.
   shows the subagent's tab. Each subagent is a tab in the detail's pane strip, placed right after
   its agent's tab (and its earlier subagents, in start order) when it starts, without taking the
   view; the agent and its subagents read as one run, the strip's divider after the last. A
-  finished one's × (or middle-click, or its menu) hides it; its card brings it back. Ctrl+Shift+]
+  finished one's × (or middle-click, or its menu) hides it; its card brings it back, and so does
+  being woken (`runKey`). Its card also answers what a subagent it started asks, and the fact
+  strip's Background control says when one needs you. Ctrl+Shift+]
   / [ (⇧⌘] / [, rebindable) step through the agent's tab and its subagents'. A tab is the
   subagent's whole conversation, read-only, under a fact strip the height of the chat's header
   (`SubagentBar`: back to the agent, its label, state, time, calls, Open beside, Stop): brief,

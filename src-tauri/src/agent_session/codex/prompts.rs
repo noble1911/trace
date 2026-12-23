@@ -109,6 +109,7 @@ pub fn approval(
     let approval = Approval {
         request_id: request_id.to_string(),
         call_id: str_at(p, "itemId").map(str::to_string),
+        parent_call_id: None,
         tool: tool.to_string(),
         title: cap(&title),
         detail: (!detail.is_empty()).then(|| cap(&detail.join("\n\n"))),
@@ -207,6 +208,7 @@ pub fn questions(request_id: &str, rpc_id: &Value, p: &Value) -> (QuestionSet, P
     let ids = questions.iter().map(|q| q.id.clone()).collect();
     let set = QuestionSet {
         request_id: request_id.to_string(),
+        parent_call_id: None,
         questions,
         resolution: None,
     };

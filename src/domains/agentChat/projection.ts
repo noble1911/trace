@@ -173,7 +173,7 @@ export function buildChat(rows: readonly JournalRow[]): Chat {
     }
     // A subagent's own row is drawn in its thread, wherever its card is (an
     // earlier turn, for a background agent), never in the timeline.
-    const parent = body.kind === "tool" || body.kind === "message" ? body.parentCallId : undefined;
+    const parent = "parentCallId" in body ? body.parentCallId : undefined;
     const thread = parent ? threads.get(parent) : undefined;
     if (thread) {
       thread.items.push(item);

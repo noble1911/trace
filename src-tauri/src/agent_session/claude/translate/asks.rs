@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use super::{Out, Translator, TOOLS_SERVER};
-use crate::agent_session::claude::prompts::{self, str_at};
+use crate::agent_session::claude::prompts::{self, str_at, Asker};
 use crate::agent_session::journal::JournalBody;
 
 impl Translator {
@@ -54,19 +54,54 @@ impl Translator {
                 crate::permissions::Decision::Ask => {}
             }
         }
-        // A subagent's prompt belongs to its turn, which may have ended.
-        let parent = str_at(req, "tool_use_id")
-            .and_then(|c| self.tools.get(c))
-            .and_then(|c| c.parent.clone());
-        let turn = self.row_turn(parent.as_deref(), out);
-        let (body, pending) = if str_at(req, "tool_name") == Some("AskUserQuestion") {
-            let (set, pending) = prompts::questions(&request_id, req);
+        let asker = self.asker(req, out);
+        let parent = match &asker {
+            Asker::Subagent(call) => call.clone(),
+            Asker::Main => None,
+        };
+        // A subagent's prompt belongs to its turn, which may have ended. One from an
+        // agent trace doesn't know joins the open turn but never opens one: nothing
+        // would close it.
+        let turn = match (&asker, &self.turn) {
+            (Asker::Subagent(None), open) => open.as_ref().map(|t| t.id.clone()),
+            _ => Some(self.row_turn(parent.as_deref(), out)),
+        };
+        let (body, mut pending) = if str_at(req, "tool_name") == Some("AskUserQuestion") {
+            let (mut set, pending) = prompts::questions(&request_id, req);
+            set.parent_call_id = parent;
             (JournalBody::Question(set), pending)
         } else {
-            let (approval, pending) = prompts::approval(&request_id, req);
+            let (mut approval, pending) = prompts::approval(&request_id, req);
+            approval.parent_call_id = parent;
             (JournalBody::Approval(approval), pending)
         };
-        out.push(Out::Row(self.book.put(&pending.row_id, Some(&turn), body)));
+        pending.asker = asker;
+        out.push(Out::Row(self.book.put(
+            &pending.row_id,
+            turn.as_deref(),
+            body,
+        )));
         self.pending.insert(request_id, pending);
+    }
+
+    /// Who a prompt is from. Claude names the agent by its task id, which holds
+    /// where the call doesn't: a nested subagent's calls aren't reported at all.
+    /// Asking also shows it's at work, whatever trace last heard of it.
+    fn asker(&mut self, req: &Value, out: &mut Vec<Out>) -> Asker {
+        let by_call = str_at(req, "tool_use_id")
+            .and_then(|c| self.tools.get(c))
+            .and_then(|c| c.parent.clone());
+        let agent = str_at(req, "agent_id");
+        let call = agent
+            .and_then(|a| self.tasks.get(a).cloned())
+            .or(by_call.filter(|c| self.is_subagent(c)));
+        match call {
+            Some(call) => {
+                self.wake_subagent(&call, out);
+                Asker::Subagent(Some(call))
+            }
+            None if agent.is_some() => Asker::Subagent(None),
+            None => Asker::Main,
+        }
     }
 }

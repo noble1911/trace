@@ -9,9 +9,20 @@ use crate::agent_session::journal::{
     cap, Answer, Approval, ApprovalKind, ApprovalOption, Question, QuestionOption, QuestionSet,
 };
 
+/// Whose prompt it is, which decides when it stops waiting: a turn's end withdraws
+/// the main agent's, while a background subagent goes on waiting for its answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asker {
+    Main,
+    /// By the call that started it; None for one trace doesn't know.
+    Subagent(Option<String>),
+}
+
 /// What answering a prompt needs: the request as Claude sent it.
 pub struct Pending {
     pub row_id: String,
+    /// Who asked: the conversation's own agent, or one of its subagents.
+    pub asker: Asker,
     /// The tool the prompt is about, for the rule an "always" answer writes.
     pub tool: String,
     input: Value,
@@ -48,6 +59,7 @@ pub fn approval(request_id: &str, req: &Value) -> (Approval, Pending) {
     let approval = Approval {
         request_id: request_id.to_string(),
         call_id: str_at(req, "tool_use_id").map(str::to_string),
+        parent_call_id: None,
         title: title(&tool, &display, &input),
         detail: detail(&tool, &input, str_at(req, "description")),
         tool,
@@ -56,6 +68,7 @@ pub fn approval(request_id: &str, req: &Value) -> (Approval, Pending) {
     };
     let pending = Pending {
         row_id: format!("approval:{request_id}"),
+        asker: Asker::Main,
         tool: approval.tool.clone(),
         input,
         suggestions,
@@ -103,6 +116,7 @@ pub fn questions(request_id: &str, req: &Value) -> (QuestionSet, Pending) {
         .collect();
     let pending = Pending {
         row_id: format!("question:{request_id}"),
+        asker: Asker::Main,
         tool: "AskUserQuestion".to_string(),
         input,
         suggestions: Vec::new(),
@@ -110,6 +124,7 @@ pub fn questions(request_id: &str, req: &Value) -> (QuestionSet, Pending) {
     };
     let set = QuestionSet {
         request_id: request_id.to_string(),
+        parent_call_id: None,
         questions,
         resolution: None,
     };
