@@ -61,6 +61,7 @@ fn a_real_claude_turn_approval_and_interrupt() {
         extra_args: vec![],
         env: vec![],
         next_seq: 0,
+        subagents: Vec::new(),
         options: Default::default(),
         tools: None,
     };

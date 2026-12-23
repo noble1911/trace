@@ -85,6 +85,7 @@ fn control_smoke_mcp_and_login_against_a_real_claude() {
         extra_args: vec!["--mcp-config".into(), config.to_string_lossy().into()],
         env: vec![],
         next_seq: 0,
+        subagents: Vec::new(),
         options: Default::default(),
         tools: None,
     };

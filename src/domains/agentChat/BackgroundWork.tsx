@@ -14,7 +14,8 @@ import { showSubagentTab } from "./subagentPanel";
 // The fact strip's note of what's still running behind the conversation: a
 // small "Background 3" control, shown only while something runs, that opens a
 // list of it. A subagent's row opens its tab; a shell, monitor or workflow has
-// no tab — the list is where it's seen — and any of them can be stopped here.
+// no tab — the list is where it's seen — and any of them can be stopped here. The
+// control says when one of them needs you: its card may be many turns up.
 
 interface BackgroundWorkProps {
   workspaceId: string;
@@ -37,6 +38,7 @@ export function BackgroundWork({ workspaceId, items }: BackgroundWorkProps) {
         onClick={() => setOpen((v) => !v)}
       >
         Background <span className="ac-bg-count">{items.length}</span>
+        {items.some((i) => i.pending) && <StatusLight light="attention" variant="word" />}
         <MenuCaret size="xs" />
       </button>
       {open && <BackgroundList workspaceId={workspaceId} items={items} onClose={close} />}

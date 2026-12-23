@@ -65,9 +65,16 @@ impl RowBook {
         self.live.get(id)
     }
 
-    /// Forget a row that won't change again.
-    pub fn retire(&mut self, id: &str) {
-        self.live.remove(id);
+    /// Forget a row that won't change again. It's handed back for the few that
+    /// can after all (`reopen`).
+    pub fn retire(&mut self, id: &str) -> Option<JournalRow> {
+        self.live.remove(id)
+    }
+
+    /// Take a retired row back: its next change is its next revision, in its old
+    /// place in the journal.
+    pub fn reopen(&mut self, row: JournalRow) {
+        self.live.insert(row.id.clone(), row);
     }
 
     /// Ids of the open rows whose body matches, oldest first.

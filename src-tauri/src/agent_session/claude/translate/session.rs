@@ -46,6 +46,7 @@ impl Translator {
             ) => {
                 self.task_event(m, sub, out);
             }
+            Some("background_tasks_changed") => self.background_list(&m["tasks"], out),
             Some("compact_boundary") => {
                 self.status("Conversation compacted.", Tone::Info, out);
             }

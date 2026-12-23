@@ -13,7 +13,9 @@ use super::journal::{Answer, JournalRow};
 use super::registry::Begin;
 use super::sink::{JournalEvent, Sink};
 use super::transport::Transport;
-use super::{backfill, brands, settle, store, JournalSink, LaunchSpec, SessionInfo, UserMessage};
+use super::{
+    backfill, brands, settle, store, subagent, JournalSink, LaunchSpec, SessionInfo, UserMessage,
+};
 use crate::state::AppState;
 
 /// What a chat agent is started with, before trace adds its own wiring: the
@@ -189,6 +191,7 @@ fn launch(
         extra_args,
         env: wiring.env.into_iter().collect(),
         next_seq: store::next_seq(&rows),
+        subagents: subagent::rows(settle::settled(rows)),
         options: options.clone(),
         tools,
     };

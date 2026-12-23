@@ -43,6 +43,10 @@ export function openSubagentBeside(workspaceId: string, callId: string): void {
 /** A subagent still going (or waiting on you) keeps its tab; a finished one can close. */
 const closable = (s: SubagentThread) => s.status !== "running" && !s.pending;
 
+/** Closed by the user, or by itself: never while it works or asks, whatever was closed. */
+const isHidden = (workspaceId: string, s: SubagentThread) =>
+  closable(s) && isTabClosed(workspaceId, s.runKey);
+
 /** How a subagent is doing, in its tooltip: the agent-state words, then the ends. */
 const WORDS = { running: "working", done: "done", failed: "failed", stopped: "stopped" };
 const calls = (n: number) => `${n} ${n === 1 ? "call" : "calls"}`;
@@ -76,14 +80,14 @@ function markOf(workspaceId: string, callId: string) {
 
 /** What a subagent's tab offers in its right-click menu, beside the pane's own items. */
 function menuOf(workspaceId: string, thread: SubagentThread, all: SubagentThread[]): MenuItem[] {
-  const finished = all.filter((s) => closable(s) && !isTabClosed(workspaceId, s.callId));
+  const finished = all.filter((s) => closable(s) && !isHidden(workspaceId, s));
   return [
     { label: "Open beside", onSelect: () => openSubagentBeside(workspaceId, thread.callId) },
     {
       label: "Close",
       disabled: !closable(thread),
       detail: closable(thread) ? undefined : "It's still working, or waiting on you",
-      onSelect: () => closeSubagentTabs(workspaceId, [thread.callId]),
+      onSelect: () => closeSubagentTabs(workspaceId, [thread.runKey]),
     },
     {
       label: "Close finished",
@@ -91,7 +95,7 @@ function menuOf(workspaceId: string, thread: SubagentThread, all: SubagentThread
       onSelect: () =>
         closeSubagentTabs(
           workspaceId,
-          finished.map((s) => s.callId)
+          finished.map((s) => s.runKey)
         ),
     },
   ];
@@ -116,9 +120,9 @@ registerPanelKind({
     if (cut <= 0) return null;
     const owner = rest.slice(0, cut);
     const callId = rest.slice(cut + 1);
-    if (isTabClosed(owner, callId)) return null;
     const { loaded, threads } = threadsOf(owner);
     const thread = threads?.find((t) => t.callId === callId);
+    if (thread ? isHidden(owner, thread) : isTabClosed(owner, callId)) return null;
     // Not loaded yet (straight after a reload): keep it; the agent's chat loads the journal.
     if (loaded && !thread) return null;
     return {
@@ -131,7 +135,7 @@ registerPanelKind({
         section: runSection(owner),
         optional: true,
         closable: thread ? closable(thread) : true,
-        onClose: () => closeSubagentTabs(owner, [callId]),
+        onClose: () => closeSubagentTabs(owner, [thread?.runKey ?? callId]),
         menu: thread ? menuOf(owner, thread, threads ?? []) : undefined,
         render: () => <SubagentView workspaceId={owner} callId={callId} />,
       },
@@ -143,7 +147,7 @@ registerPanelKind({
     if (useAgentChatStore.getState().transport[owner] !== "chat") return [];
     const { threads } = threadsOf(owner);
     return (threads ?? [])
-      .filter((t) => !isTabClosed(owner, t.callId))
+      .filter((t) => !isHidden(owner, t))
       .map((t) => subagentPanelId(owner, t.callId));
   },
   subscribe: (onChange) => {
@@ -176,7 +180,7 @@ function subagentsSig(ws: string, journal: Journal): string {
   const kept = subagentSigs.get(ws);
   if (kept && kept.structure === journal.structure) return kept.sig;
   const sig = chatOf(journal.rows)
-    .subagents.map((t) => `${t.callId}=${t.label}/${t.status}/${t.pending}/${t.toolCount}`)
+    .subagents.map((t) => `${t.runKey}=${t.label}/${t.status}/${t.pending}/${t.toolCount}`)
     .join(",");
   subagentSigs.set(ws, { structure: journal.structure, sig });
   return sig;

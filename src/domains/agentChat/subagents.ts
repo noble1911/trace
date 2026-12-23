@@ -2,6 +2,7 @@ import { unwrapHandBack } from "./handBack.ts";
 import type { ChatItem, ToolItem } from "./projection.ts";
 import { firstLine, str, summarizeTool } from "./toolSummary.ts";
 import type { JournalRow } from "./types.ts";
+import type { OpenPrompt } from "./waiting.ts";
 
 // A subagent's own conversation, gathered from the journal: the call that
 // started it (Claude's Task/Agent, Codex's spawn_agent) and every row naming that
@@ -12,6 +13,8 @@ export type SubagentStatus = "running" | "done" | "failed" | "stopped";
 
 export interface SubagentThread {
   callId: string;
+  /** Names this run of it: a woken subagent's is new, so a tab closed on its last run is back. */
+  runKey: string;
   /** The call that started it (its card in the main timeline). */
   call: ToolItem;
   /** What it was asked to do: "find the auth code". */
@@ -22,7 +25,7 @@ export interface SubagentThread {
   brief: string;
   status: SubagentStatus;
   background: boolean;
-  /** When its call arrived (unix ms). */
+  /** When its call arrived, or it was last woken (unix ms). */
   startedAt: number;
   /** How long it ran, once the agent says. */
   durationMs: number | null;
@@ -33,7 +36,7 @@ export interface SubagentThread {
   result: string | null;
   /** Its own messages and calls, in order. A nested subagent is a call here. */
   items: ChatItem[];
-  /** One of its calls waits on a permission answer. */
+  /** It, or a subagent it started, waits on your answer. */
   pending: boolean;
   /** The subagent that started this one, if any. */
   parentCallId: string | null;
@@ -65,6 +68,7 @@ export function parentIds(rows: readonly JournalRow[]): Set<string> {
 export function newThread(call: ToolItem): SubagentThread {
   return {
     callId: call.call.callId,
+    runKey: call.call.callId,
     call,
     label: "",
     agentType: null,
@@ -103,6 +107,10 @@ export function finishThread(t: SubagentThread, isPending: (i: ChatItem) => bool
   t.label = t.description ?? (firstLine(t.brief) || t.agentType || "Subagent");
   t.status = STATUS[s?.state ?? call.state] ?? "running";
   t.background = s?.background ?? false;
+  if (s?.resumedAt !== undefined) {
+    t.startedAt = s.resumedAt;
+    t.runKey = `${t.callId}@${s.resumedAt}`;
+  }
   t.durationMs = s?.durationMs ?? null;
   const calls = t.items.filter((i) => i.type === "tool").length;
   t.toolCount = Math.max(calls, s?.toolUses ?? 0);
@@ -112,6 +120,25 @@ export function finishThread(t: SubagentThread, isPending: (i: ChatItem) => bool
   // Journals saved before the adapter unwrapped it carry Claude's hand-back frame.
   t.result = report ? unwrapHandBack(report).trim() || null : null;
   t.activity = latestStep(t.items) ?? s?.activity ?? (t.status === "running" ? "Starting…" : "");
+}
+
+/**
+ * Prompts open in the subagent, or in one it started: its card is the only one of
+ * them in the main timeline, so whatever waits on you below it is answered there.
+ */
+export function openAsks(t: SubagentThread): OpenPrompt[] {
+  return t.items.flatMap((item): OpenPrompt[] => {
+    if (item.type === "approval" && !item.approval.resolution) {
+      return [{ kind: "approval", approval: item.approval }];
+    }
+    if (item.type === "question" && !item.questions.resolution) {
+      return [{ kind: "question", questions: item.questions }];
+    }
+    if (item.type !== "tool") return [];
+    const own = item.approval?.approval;
+    const asks: OpenPrompt[] = own && !own.resolution ? [{ kind: "approval", approval: own }] : [];
+    return item.subagent ? [...asks, ...openAsks(item.subagent)] : asks;
+  });
 }
 
 /** The subagent's last message, if it said anything. */

@@ -6,6 +6,7 @@ import { chatOf } from "./hooks/useChat";
 import { useAgentChatStore } from "./store";
 import { idleTabs, isFinished } from "./subagentIdle";
 import { subagentPanelId } from "./subagentPanel";
+import type { SubagentThread } from "./subagents";
 
 // Closes finished subagents' tabs nobody looked at (`subagentIdle.ts` says which),
 // while Settings → Tabs leaves it on. "Looked at" is a tab shown in a pane this run,
@@ -16,7 +17,7 @@ const TICK_MS = 30_000;
 
 /** Subagent panel ids shown in a pane this run, or arranged into a layout. */
 const seenPanels = new Set<string>();
-/** When each subagent was first seen finished, by panel id (for ones with no duration). */
+/** When each run was first seen finished, by agent and run (for ones with no duration). */
 const firstSeenFinished = new Map<string, number>();
 
 const isSubagentPanel = (id: string) => id.startsWith("sub:");
@@ -37,17 +38,21 @@ function tick(now: number): void {
   for (const [workspaceId, journal] of Object.entries(journals)) {
     if (transport[workspaceId] !== "chat") continue;
     const threads = chatOf(journal.rows).subagents;
-    const panel = (callId: string) => subagentPanelId(workspaceId, callId);
+    const run = (t: SubagentThread) => `${workspaceId}:${t.runKey}`;
     for (const t of threads) {
-      if (isFinished(t) && !firstSeenFinished.has(panel(t.callId))) {
-        firstSeenFinished.set(panel(t.callId), now);
+      if (isFinished(t) && !firstSeenFinished.has(run(t))) {
+        firstSeenFinished.set(run(t), now);
       }
     }
-    const seen = new Set(threads.map((t) => t.callId).filter((c) => seenPanels.has(panel(c))));
+    const seen = new Set(
+      threads
+        .filter((t) => seenPanels.has(subagentPanelId(workspaceId, t.callId)))
+        .map((t) => t.runKey)
+    );
     const firstSeen = new Map(
       threads.flatMap((t) => {
-        const at = firstSeenFinished.get(panel(t.callId));
-        return at === undefined ? [] : [[t.callId, at] as const];
+        const at = firstSeenFinished.get(run(t));
+        return at === undefined ? [] : [[t.runKey, at] as const];
       })
     );
     const idle = idleTabs(threads, {

@@ -69,6 +69,10 @@ export interface Subagent {
   /** It outlives the turn that started it. */
   background: boolean;
   state: SubagentState;
+  /** The agent's own id for it, the same however often it's woken. */
+  taskId?: string;
+  /** When it was last woken after finishing (unix ms); unset on its first run. */
+  resumedAt?: number;
   /** What it's doing now, in the agent's words. */
   activity?: string;
   toolUses?: number;
@@ -113,6 +117,8 @@ export type Resolution = { state: "answered"; answer: Answer } | { state: "cance
 export interface Approval {
   requestId: string;
   callId?: string;
+  /** The subagent asking, by the call that started it. */
+  parentCallId?: string;
   tool: string;
   title: string;
   detail?: string;
@@ -132,6 +138,8 @@ export interface Question {
 
 export interface QuestionSet {
   requestId: string;
+  /** The subagent asking, by the call that started it. */
+  parentCallId?: string;
   questions: Question[];
   resolution?: Resolution;
 }

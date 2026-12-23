@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { subagentTurn } from "./dev/fixtureSubagents.ts";
 import { EMPTY_JOURNAL, upsertRows } from "./journal.ts";
 import { isPending, buildChat as project, runningSubagents } from "./projection.ts";
+import { openAsks } from "./subagents.ts";
 import type { JournalBody, JournalRow, Subagent } from "./types.ts";
 
 let seq = 0;
@@ -228,5 +229,66 @@ describe("subagents", () => {
         ["o", "done"],
       ]
     );
+  });
+});
+
+describe("a woken subagent", () => {
+  const finished = sub("completed", { durationMs: 2000, result: "Done." });
+
+  it("is a new run on its old card, timed from when it was woken", () => {
+    const before = buildChat([user("u", "go"), agent("A", "a", finished)]).subagents[0];
+    assert.equal(before.runKey, "a");
+    const woken = sub("running", { background: true, resumedAt: 9_000_000 });
+    const chat = buildChat([
+      user("u", "go"),
+      agent("A", "a", finished),
+      ended("e1"),
+      agent("A", "a", woken, "t1", 5),
+    ]);
+    assert.equal(chat.subagents.length, 1);
+    const [t] = chat.subagents;
+    assert.equal(t.status, "running");
+    assert.equal(t.startedAt, 9_000_000);
+    assert.notEqual(t.runKey, before.runKey, "a tab closed on the last run is back");
+    assert.equal(t.callId, "a");
+    assert.equal(runningSubagents(chat), 1);
+  });
+});
+
+describe("a nested subagent's prompt", () => {
+  // Claude reports neither the nested agent's calls nor which card asks: only the
+  // prompt's own `parentCallId` places it.
+  const ask = (parentCallId: string, resolution?: { state: "cancelled" }) =>
+    r("ask", {
+      kind: "approval",
+      requestId: "req",
+      callId: "never-reported",
+      parentCallId,
+      tool: "Bash",
+      title: "Run curl",
+      options: [],
+      resolution,
+    });
+  const rows = (resolution?: { state: "cancelled" }) => {
+    const opened = [user("u", "go"), agent("A", "outer", sub("running"))];
+    const inner = agent("B", "inner", sub("running"));
+    if (inner.body.kind === "tool") inner.body.parentCallId = "outer";
+    return [...opened, inner, ask("inner", resolution)];
+  };
+
+  it("is in its own thread and answerable from the outer card", () => {
+    const chat = buildChat(rows());
+    const [outer, inner] = chat.subagents;
+    assert.deepEqual(ids(inner.items), ["ask"]);
+    assert.deepEqual(ids(chat.turns[0].items), ["A"], "not loose in the timeline");
+    assert.ok(outer.pending && inner.pending);
+    assert.equal(openAsks(outer).length, 1);
+    assert.equal(openAsks(inner).length, 1);
+  });
+
+  it("asks nothing once it's over", () => {
+    const [outer] = buildChat(rows({ state: "cancelled" })).subagents;
+    assert.equal(outer.pending, false);
+    assert.deepEqual(openAsks(outer), []);
   });
 });

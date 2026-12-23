@@ -5,8 +5,8 @@ import { IDLE_CLOSE_MS, type IdleContext, type IdleThread, idleTabs } from "./su
 
 const NOW = 10 * IDLE_CLOSE_MS;
 
-const thread = (callId: string, more: Partial<IdleThread> = {}): IdleThread => ({
-  callId,
+const thread = (runKey: string, more: Partial<IdleThread> = {}): IdleThread => ({
+  runKey,
   status: "done",
   pending: false,
   startedAt: 0,

@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::journal::{JournalBody, JournalRow};
+
 /// How a subagent is doing. Separate from its call's `ToolState`: a background
 /// subagent's call returns at once while the agent works on.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -31,6 +33,13 @@ pub struct Subagent {
     #[serde(default)]
     pub background: bool,
     pub state: SubagentState,
+    /// The agent's own id for it, which stays the same when it's woken again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    /// When it was last woken after finishing, in Unix milliseconds. None: it's
+    /// still on its first run, which began with its row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumed_at: Option<u64>,
     /// What it's doing now, in the agent's words ("Finding **/*").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
@@ -56,6 +65,8 @@ impl Subagent {
             description,
             background,
             state: SubagentState::Running,
+            task_id: None,
+            resumed_at: None,
             activity: None,
             tool_uses: None,
             duration_ms: None,
@@ -66,6 +77,24 @@ impl Subagent {
     pub fn is_running(&self) -> bool {
         self.state == SubagentState::Running
     }
+
+    /// Working again after it had finished: what the last run said about itself
+    /// (its report, its counts) isn't this one's.
+    pub fn wake(&mut self, now: u64) {
+        self.state = SubagentState::Running;
+        self.resumed_at = Some(now);
+        self.activity = None;
+        self.tool_uses = None;
+        self.duration_ms = None;
+        self.result = None;
+    }
+}
+
+/// The rows of `rows` that started a subagent.
+pub fn rows(rows: Vec<JournalRow>) -> Vec<JournalRow> {
+    rows.into_iter()
+        .filter(|r| matches!(&r.body, JournalBody::Tool(t) if t.subagent.is_some()))
+        .collect()
 }
 
 #[cfg(test)]
