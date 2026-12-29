@@ -53,6 +53,16 @@ export function SubagentView({ workspaceId, callId }: SubagentViewProps) {
 }
 
 function Thread({ workspaceId, thread }: { workspaceId: string; thread: SubagentThread }) {
+  return (
+    <>
+      <SubagentBar workspaceId={workspaceId} thread={thread} />
+      <SubagentThreadList thread={thread} />
+    </>
+  );
+}
+
+/** What it was asked, everything it did, and its report. The phone app shows it too. */
+export function SubagentThreadList({ thread }: { thread: SubagentThread }) {
   const { scrollRef, following, onScroll, jumpToLatest } = useFollowScroll(thread.version);
   const running = thread.status === "running";
   // The report is often its last message too: shown once, as the report.
@@ -61,36 +71,33 @@ function Thread({ workspaceId, thread }: { workspaceId: string; thread: Subagent
     lastItem?.type === "message" && lastItem.message.text.trim() === thread.result?.trim();
   const items = reportIsLast ? thread.items.slice(0, -1) : thread.items;
   return (
-    <>
-      <SubagentBar workspaceId={workspaceId} thread={thread} />
-      <div className="tx-wrap">
-        <div className="tx-scroll ac-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={-1}>
-          <div className="tx-col ac-col">
-            {thread.brief && (
-              <div className="ac-brief">
-                <div className="ac-brief-label">Brief</div>
-                <ChatMarkdown text={thread.brief} />
-              </div>
-            )}
-            <DrawnItems items={items} />
-            {items.length === 0 && running && (
-              <div className="tx-notice">Starting… its calls and messages show up here.</div>
-            )}
-            {thread.result && (
-              <div className="ac-report">
-                <div className="ac-brief-label">Report</div>
-                <ChatMarkdown text={thread.result} />
-              </div>
-            )}
-            {!running && !thread.result && (
-              <div className="tx-notice">
-                {thread.status === "done" ? "It finished without a report." : "It ended early."}
-              </div>
-            )}
-          </div>
+    <div className="tx-wrap">
+      <div className="tx-scroll ac-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={-1}>
+        <div className="tx-col ac-col">
+          {thread.brief && (
+            <div className="ac-brief">
+              <div className="ac-brief-label">Brief</div>
+              <ChatMarkdown text={thread.brief} />
+            </div>
+          )}
+          <DrawnItems items={items} />
+          {items.length === 0 && running && (
+            <div className="tx-notice">Starting… its calls and messages show up here.</div>
+          )}
+          {thread.result && (
+            <div className="ac-report">
+              <div className="ac-brief-label">Report</div>
+              <ChatMarkdown text={thread.result} />
+            </div>
+          )}
+          {!running && !thread.result && (
+            <div className="tx-notice">
+              {thread.status === "done" ? "It finished without a report." : "It ended early."}
+            </div>
+          )}
         </div>
-        <LatestButton scrollRef={scrollRef} show={!following} onJump={jumpToLatest} />
       </div>
-    </>
+      <LatestButton scrollRef={scrollRef} show={!following} onJump={jumpToLatest} />
+    </div>
   );
 }

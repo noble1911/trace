@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::execution::Capabilities;
+use crate::features::Capabilities;
 
 /// One repo the server has, as a client may name it in `Spawn`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -35,6 +35,9 @@ pub struct ServerCapabilities {
     pub repos: Vec<RepoSummary>,
     /// What its sessions offer beside the screen.
     pub features: Capabilities,
+    /// This connection may use the phone's requests: the whole list of agents, their
+    /// chats, answering them and starting them (`protocol`, "For a phone").
+    pub phone: bool,
 }
 
 /// What a session served to a peer offers: the screen, and exact turns from the
@@ -58,6 +61,7 @@ impl ServerCapabilities {
             agents,
             repos,
             features: SERVED_FEATURES,
+            phone: false,
         }
     }
 }

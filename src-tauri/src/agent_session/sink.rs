@@ -59,6 +59,12 @@ impl JournalSink for Sink {
         if asks_for_human(&row) && self.workspace_id.starts_with(crate::schedule::RUN_PREFIX) {
             crate::schedule::completion::needs_input(&self.app, &self.workspace_id);
         }
+        crate::execution::peer::publish::chat_rows(
+            &self.app,
+            &self.workspace_id,
+            std::slice::from_ref(&row),
+            false,
+        );
         let event = JournalEvent {
             workspace_id: &self.workspace_id,
             rows: vec![row],
@@ -84,6 +90,7 @@ impl JournalSink for Sink {
         if now_working != was_working && !going_down {
             crate::interrupted::record_busy(&self.workspace_id, now_working);
         }
+        crate::execution::peer::publish::chat_info(&self.app, &self.workspace_id, &info);
         let event = SessionInfoEvent {
             workspace_id: &self.workspace_id,
             info,

@@ -119,6 +119,29 @@ impl HookInput {
         u32::try_from(n).unwrap_or(u32::MAX)
     }
 
+    /// What's still running, by name ("" for none), when it's only shells and
+    /// monitors: those can run for as long as they like. None when anything else
+    /// is pending, as a subagent or a workflow wakes the agent when it's done.
+    pub fn left_running(&self) -> Option<Vec<String>> {
+        let field = |t: &serde_json::Value, k: &str| {
+            t.get(k)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        };
+        self.background_tasks
+            .as_ref()?
+            .iter()
+            .filter(|t| awaited(t))
+            .map(|t| match field(t, "type").as_deref() {
+                Some("shell" | "monitor") => Some(crate::activity::clip(
+                    &field(t, "description").unwrap_or_default(),
+                    TASK_NAME_CHARS,
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether a Notification means Claude is blocked on a human. An untyped one
     /// (older CLI) is assumed to be.
     pub fn asks_for_human(&self) -> bool {
@@ -137,6 +160,8 @@ struct AgentTurn<'a> {
     event: &'a str,
     /// Background tasks still pending at a Stop; 0 otherwise.
     background_tasks: u32,
+    /// Their names, when they're only shells and monitors (`HookInput::left_running`).
+    left_running: Option<Vec<String>>,
     /// What the agent is asking for (needsInput only): the Notification's type
     /// and text, which the renderer turns into "Permission · Bash" and the like.
     notification_type: Option<String>,
@@ -148,6 +173,8 @@ struct AgentTurn<'a> {
 
 /// Longest closing message the renderer gets — a card quotes two lines of it.
 const LAST_MESSAGE_CHARS: usize = 600;
+/// Longest name of a running task it gets.
+const TASK_NAME_CHARS: usize = 120;
 
 /// Write `trace-hook` and return the `--settings` JSON that wires it up, plus the
 /// permission rules the agent runs under (`permissions::settings_perms`): trace's
@@ -267,6 +294,7 @@ fn relay(app: &AppHandle, ws: &str, name: &str, payload: &str, input: HookInput)
             workspace_id: ws,
             event: "stop",
             background_tasks: input.pending_tasks(),
+            left_running: input.left_running(),
             notification_type: None,
             message: None,
             last_message: input
@@ -278,6 +306,7 @@ fn relay(app: &AppHandle, ws: &str, name: &str, payload: &str, input: HookInput)
             workspace_id: ws,
             event: "needsInput",
             background_tasks: 0,
+            left_running: None,
             notification_type: input.notification_type.clone(),
             message: input.message.as_deref().map(|m| clip(m, 200)),
             last_message: None,
@@ -342,70 +371,5 @@ fn write_script() -> std::io::Result<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::decode;
-    use base64::Engine;
-
-    #[test]
-    fn decodes_hook_input_and_tolerates_junk() {
-        let json = r#"{"hook_event_name":"Stop","background_tasks":[{"id":"a","type":"subagent","status":"running"}],"transcript_path":"/t.jsonl"}"#;
-        let input = decode(&base64::engine::general_purpose::STANDARD.encode(json));
-        assert_eq!(input.pending_tasks(), 1);
-        assert_eq!(input.transcript_path.as_deref(), Some("/t.jsonl"));
-        // Older CLIs / empty stdin: nothing to go on, but no panic.
-        assert_eq!(decode("").pending_tasks(), 0);
-        assert!(decode("not base64!").transcript_path.is_none());
-    }
-
-    #[test]
-    fn an_artifact_watch_is_not_pending_work() {
-        let json = r#"{"background_tasks":[
-            {"id":"s1","type":"monitor","status":"running","description":"live updates for artifact abc (comments)"},
-            {"id":"m1","type":"monitor","status":"running","description":"live updates for artifact x","server":"srv","tool":"watch"},
-            {"id":"b1","type":"shell","status":"running","description":"npm test"}
-        ]}"#;
-        let input = decode(&base64::engine::general_purpose::STANDARD.encode(json));
-        // The artifact watch is skipped; an MCP monitor and a shell still count.
-        assert_eq!(input.pending_tasks(), 2);
-    }
-
-    #[test]
-    fn notification_carries_its_message() {
-        let json = r#"{"notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}"#;
-        let input = decode(&base64::engine::general_purpose::STANDARD.encode(json));
-        assert_eq!(
-            input.message.as_deref(),
-            Some("Claude needs your permission to use Bash")
-        );
-    }
-
-    #[test]
-    fn only_blocking_notifications_ask_for_a_human() {
-        let typed = |t: &str| {
-            let json = format!(r#"{{"notification_type":"{t}"}}"#);
-            decode(&base64::engine::general_purpose::STANDARD.encode(json))
-        };
-        assert!(typed("permission_prompt").asks_for_human());
-        assert!(typed("worker_permission_prompt").asks_for_human());
-        assert!(!typed("idle_prompt").asks_for_human());
-        assert!(!typed("agent_completed").asks_for_human());
-        // Untyped (older CLI): assume it does, as before.
-        assert!(decode("").asks_for_human());
-    }
-}
-
-#[cfg(test)]
-mod settings_tests {
-    #[test]
-    fn answered_dialogs_are_reported_for_questions_and_plans_only() {
-        let settings: serde_json::Value = serde_json::from_str(
-            &super::settings_arg(&crate::permissions::SettingsPerms::default(), true)
-                .expect("settings"),
-        )
-        .expect("json");
-        let post = &settings["hooks"]["PostToolUse"][0];
-        assert_eq!(post["matcher"], "AskUserQuestion|ExitPlanMode");
-        let command = post["hooks"][0]["command"].as_str().unwrap_or_default();
-        assert!(command.ends_with(" answered"));
-    }
-}
+#[path = "hooks_tests.rs"]
+mod tests;

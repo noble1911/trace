@@ -1,0 +1,87 @@
+/* An agent in the list. */
+.mo-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: left;
+}
+.mo-agent:active {
+  background: var(--fill-soft);
+}
+.mo-agent-top {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.mo-agent-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--fg-0);
+}
+.mo-agent.stopped .mo-agent-title {
+  color: var(--fg-1);
+}
+.mo-agent-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-meta);
+  line-height: 1.4;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.mo-agent-facts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
+
+/* A conversation: the desktop's rows, nearer the edges and with their bars in place. */
+.mo-chat {
+  user-select: text;
+}
+.mo-chat .tx-col {
+  padding: 8px 16px 16px;
+}
+.mo-chat .tx-scroll {
+  scrollbar-gutter: auto;
+}
+.mo-chat .ac-msg:not(:last-child) > .ac-msg-actions {
+  margin-bottom: 0;
+}
+.mo-composer {
+  padding: 4px 8px 8px;
+}
+.mo-stop .inline-confirm {
+  display: flex;
+  padding: 4px 8px 8px;
+}
+.mo-stop .inline-confirm-msg {
+  flex: 1;
+}
+.mo-composer .ac-composer {
+  flex-direction: row;
+  align-items: flex-end;
+  padding: 4px;
+}
+.mo-composer .ac-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 8px;
+  max-height: 34vh;
+}
+.mo-composer .ac-input::-webkit-scrollbar {
+  width: 0;
+}

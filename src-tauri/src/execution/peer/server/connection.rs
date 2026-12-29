@@ -1,11 +1,11 @@
 //! One client's connection: the WebSocket handshake, the pairing check, then the
 //! loop that reads requests and writes what the hub streams.
 //!
-//! Nothing but `hello` is served until its token has matched
-//! (`pairing::accepts`, constant time). A peer can start agents with any prompt
+//! Nothing is served until `greet` has let the client in. A peer can start agents with any prompt
 //! on this machine, so everything else is refused, loudly, in the log: the
 //! address that asked and why, never the token it offered.
 
+use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -16,15 +16,13 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 use super::deadline::Deadline;
+use super::greet::{greet, Guest, HELLO_WITHIN};
 use super::handler::Handler;
-use super::slots::{Paired, Pending};
-use crate::execution::peer::backend::{Backend, Requester};
+use super::slots::Pending;
+use crate::execution::peer::backend::{Access, Backend, Requester};
 use crate::execution::peer::hub::Hub;
-use crate::execution::peer::pairing;
-use crate::execution::peer::protocol::{parse_request, Envelope, Event, Request, PROTOCOL_VERSION};
+use crate::execution::peer::protocol::{parse_request, Event};
 
-/// How long a new connection has for the handshake and hello together.
-const HELLO_WITHIN: Duration = Duration::from_secs(5);
 /// How often a connection checks that its token is still the server's, besides
 /// before every request: rotating the token hangs up open connections.
 const REVALIDATE: Duration = Duration::from_secs(1);
@@ -32,12 +30,10 @@ const REVALIDATE: Duration = Duration::from_secs(1);
 const TICK: Duration = Duration::from_millis(25);
 /// A client that won't take a frame for this long is gone.
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
-/// A refused client waits before it learns so, which blunts guessing.
-const REFUSAL_DELAY: Duration = Duration::from_millis(300);
 /// The largest frame either way: a pasted file, not a download.
 const MAX_FRAME: usize = 1024 * 1024;
 
-type Socket = WebSocket<Deadline>;
+pub(super) type Socket = WebSocket<Deadline>;
 
 /// What every connection shares.
 #[derive(Clone)]
@@ -48,23 +44,16 @@ pub struct Shared {
     pub stop: Arc<AtomicBool>,
 }
 
-/// A name a client gave itself, fit for a log line.
-fn tidy(name: &str) -> String {
-    name.chars()
-        .filter(|c| !c.is_control())
-        .take(40)
-        .collect::<String>()
-}
-
-fn send(ws: &mut Socket, event: &Event) -> Result<(), String> {
+pub(super) fn send(ws: &mut Socket, event: &Event) -> Result<(), String> {
     // Our own events always serialize; the fallback only keeps this infallible.
     let text = serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string());
     ws.send(Message::text(text)).map_err(|e| e.to_string())
 }
 
+/// Nothing has arrived yet. Interrupted is a computer that slept, not a lost connection.
 fn is_idle(e: &tungstenite::Error) -> bool {
     matches!(e, tungstenite::Error::Io(io)
-        if matches!(io.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
+        if matches!(io.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted))
 }
 
 /// Serve one accepted connection until it ends. Blocking: runs on its own thread.
@@ -96,101 +85,34 @@ pub fn serve(stream: TcpStream, shared: Shared, pending: Pending) {
             return;
         }
     };
-    let Some((name, token, _place)) = greet(&mut ws, &shared, &who, pending) else {
+    let Some(guest) = greet(&mut ws, &shared, &who, pending) else {
         return;
     };
+    let name = guest.name.clone();
     eprintln!("trace: peer server: {name} paired from {who}");
-    let from = Requester {
-        address: who.clone(),
-        name: name.clone(),
-    };
-    let why = run(&mut ws, &shared, &token, from);
+    if let Access::Phone(id) = &guest.access {
+        shared.backend.phone_here(id, true);
+    }
+    let why = run(&mut ws, &shared, &guest, who.clone());
+    if let Access::Phone(id) = &guest.access {
+        shared.backend.phone_here(id, false);
+    }
     let _ = ws.close(None);
     eprintln!("trace: peer server: {name} from {who} left: {why}");
 }
 
-/// Wait for `hello` and check it. The client's name when it is let in.
-fn greet(
-    ws: &mut Socket,
-    shared: &Shared,
-    who: &str,
-    pending: Pending,
-) -> Option<(String, String, Paired)> {
-    let deadline = Instant::now() + HELLO_WITHIN;
-    let frame = loop {
-        match ws.read() {
-            Ok(Message::Text(t)) => break t,
-            Ok(Message::Ping(_) | Message::Pong(_)) if Instant::now() < deadline => {}
-            Ok(_) | Err(_) => {
-                eprintln!("trace: peer server: refused {who}: no hello");
-                return None;
-            }
-        }
-    };
-    let refuse = |ws: &mut Socket, log: &str, reason: &str| {
-        eprintln!("trace: peer server: refused {who}: {log}");
-        std::thread::sleep(REFUSAL_DELAY);
-        let _ = send(
-            ws,
-            &Event::Refused {
-                reason: reason.to_string(),
-            },
-        );
-        let _ = ws.close(None);
-        let _ = ws.flush();
-    };
-    let Ok(Envelope {
-        request:
-            Request::Hello {
-                protocol,
-                token,
-                client_name,
-            },
-        ..
-    }) = parse_request(&frame)
-    else {
-        refuse(ws, "first message wasn't hello", "Pair first: say hello.");
-        return None;
-    };
-    let expected = match shared.backend.token() {
-        Ok(t) => t,
-        Err(e) => {
-            refuse(ws, &format!("no pairing token ({e})"), "Not available.");
-            return None;
-        }
-    };
-    if !pairing::accepts(&expected, &token) {
-        refuse(ws, "wrong pairing token", "Not paired with this trace.");
-        return None;
-    }
-    if protocol != PROTOCOL_VERSION {
-        refuse(
-            ws,
-            &format!("protocol {protocol}, this trace speaks {PROTOCOL_VERSION}"),
-            &format!("This trace speaks protocol {PROTOCOL_VERSION}."),
-        );
-        return None;
-    }
-    let Some(place) = pending.promote() else {
-        refuse(
-            ws,
-            "too many paired clients",
-            "Too many computers are connected.",
-        );
-        return None;
-    };
-    let welcome = Event::Welcome {
-        capabilities: shared.backend.capabilities(),
-    };
-    send(ws, &welcome).ok()?;
-    Some((tidy(&client_name), token, place))
-}
-
 /// The paired loop. Returns why it ended, for the log.
-fn run(ws: &mut Socket, shared: &Shared, token: &str, from: Requester) -> String {
+fn run(ws: &mut Socket, shared: &Shared, guest: &Guest, address: String) -> String {
     let sub = shared.hub.subscribe();
     let (late_tx, late_rx) = channel::<Event>();
+    let from = Requester {
+        address,
+        name: guest.name.clone(),
+    };
     let mut handler = Handler::new(shared.backend.clone(), from, late_tx);
+    if matches!(guest.access, Access::Phone(_)) {
+        handler = handler.for_phone();
+    }
     ws.get_mut().until = None;
     if ws.get_mut().tcp.set_read_timeout(Some(TICK)).is_err() {
         return "couldn't set a read timeout".to_string();
@@ -202,14 +124,14 @@ fn run(ws: &mut Socket, shared: &Shared, token: &str, from: Requester) -> String
         }
         if checked.elapsed() >= REVALIDATE {
             checked = Instant::now();
-            if let Some(why) = unpaired(ws, shared, token) {
+            if let Some(why) = unpaired(ws, shared, guest) {
                 return why;
             }
         }
         match ws.read() {
             Ok(Message::Text(frame)) => {
                 // The token is read afresh for every request.
-                if let Some(why) = unpaired(ws, shared, token) {
+                if let Some(why) = unpaired(ws, shared, guest) {
                     return why;
                 }
                 let out = match parse_request(&frame) {
@@ -246,6 +168,7 @@ fn run(ws: &mut Socket, shared: &Shared, token: &str, from: Requester) -> String
                 Err(TryRecvError::Disconnected) => return "fell behind, dropped".to_string(),
             }
         }
+        out.extend(handler.due());
         if let Err(e) = write_all(ws, out) {
             return format!("write failed: {e}");
         }
@@ -257,15 +180,11 @@ fn run(ws: &mut Socket, shared: &Shared, token: &str, from: Requester) -> String
     }
 }
 
-/// Whether `token`, the one this client paired with, is still the server's. If
-/// not (it was rotated, or can't be read) the client is told and the reason
-/// returned, which ends the connection.
-fn unpaired(ws: &mut Socket, shared: &Shared, token: &str) -> Option<String> {
-    let still = shared
-        .backend
-        .token()
-        .is_ok_and(|current| pairing::accepts(&current, token));
-    if still {
+/// Whether the token this client came in with still lets it in, as what it was. If not
+/// (it was rotated, the phone was removed, its switch went off) the client is told and
+/// the reason returned, which ends the connection.
+fn unpaired(ws: &mut Socket, shared: &Shared, guest: &Guest) -> Option<String> {
+    if shared.backend.access(&guest.token).as_ref() == Ok(&guest.access) {
         return None;
     }
     let _ = send(
@@ -274,7 +193,7 @@ fn unpaired(ws: &mut Socket, shared: &Shared, token: &str) -> Option<String> {
             reason: "Not paired with this trace any more.".to_string(),
         },
     );
-    Some("the pairing token changed".to_string())
+    Some("it isn't paired any more".to_string())
 }
 
 fn drain(rx: &Receiver<Event>) -> Vec<Event> {

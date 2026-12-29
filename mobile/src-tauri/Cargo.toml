@@ -1,0 +1,37 @@
+[package]
+name = "trace-mobile"
+version = "0.1.0"
+description = "trace on a phone: a remote control for the traces on your tailnet"
+authors = ["ron"]
+edition = "2021"
+
+[lib]
+name = "trace_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+trace-peer = { path = "../../crates/trace-peer" }
+# In step with @tauri-apps/api in package.json and the desktop: bump them together.
+tauri = { version = "~2.11", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+# Copying from a chat, and links opening in the browser. As the desktop has them.
+tauri-plugin-clipboard-manager = "~2.3.2"
+tauri-plugin-opener = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The pairing code's QR
+tauri-plugin-barcode-scanner = "2"
+# Between the connections and the service that owns them. The version Tauri uses.
+jni = "0.21"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

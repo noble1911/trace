@@ -129,7 +129,8 @@ export function startSessionAgent(
   cols: number,
   rows: number,
   extraArgs?: string[],
-  transport?: Transport
+  transport?: Transport,
+  prompt?: string
 ): Promise<void> {
   return invoke("start_session_agent", {
     id,
@@ -138,5 +139,6 @@ export function startSessionAgent(
     rows,
     extraArgs: extraArgs ?? null,
     transport: transport ?? null,
+    initialPrompt: prompt ?? null,
   });
 }

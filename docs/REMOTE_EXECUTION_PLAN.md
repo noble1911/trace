@@ -317,7 +317,7 @@ The roadmap's iPhone and Android apps aren't planned yet, but this work shouldn'
 
 *Paused (2026-11-08): Vercel first. Tailscale's Personal plan is free when this resumes.*
 
-- [x] Protocol (`execution/peer/protocol.rs`): versioned messages, unknown requests answered with
+- [x] Protocol (`crates/trace-peer`, shared with the phone app): versioned messages, unknown requests answered with
       an error.
 - [x] Pairing (`execution/peer/pairing.rs`): the server's token, `trace-pair:` codes, paired
       peers in `peers.json`, constant-time check.

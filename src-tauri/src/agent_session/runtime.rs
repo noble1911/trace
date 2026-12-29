@@ -145,6 +145,7 @@ fn launch(
     if req.remote.is_none() {
         match backfill::sync(&req.workspace_id, Some(&req.cwd)) {
             Ok(Some(rows)) => {
+                crate::execution::peer::publish::chat_rows(app, &req.workspace_id, &rows, true);
                 let event = JournalEvent {
                     workspace_id: &req.workspace_id,
                     rows,

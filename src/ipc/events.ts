@@ -30,6 +30,11 @@ export interface AgentTurn {
   event: "stop" | "needsInput";
   /** Background agents/shells/workflows still pending when the turn ended; 0 for needsInput. */
   backgroundTasks: number;
+  /**
+   * stop: the names of what's still running when that's only shells and monitors, which
+   * needn't wake the agent. Null when something will, or it isn't known.
+   */
+  leftRunning?: string[] | null;
   /** needsInput: Claude Code's notification type (`permission_prompt`, `elicitation_dialog`, …). */
   notificationType?: string | null;
   /** needsInput: the notification's text, e.g. "Claude needs your permission to use Bash". */

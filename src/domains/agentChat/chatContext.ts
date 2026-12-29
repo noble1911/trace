@@ -8,6 +8,11 @@ export interface ChatView {
   root: string | null;
   /** Open every collapsible card (the fixture page's screenshot mode). */
   expandAll: boolean;
+  /**
+   * Set where the agent is on another machine (the phone app): its files can't be opened
+   * here, and there are no panes to show a subagent in.
+   */
+  remote?: { openSubagent: (callId: string) => void };
 }
 
 export const ChatViewContext = createContext<ChatView>({

@@ -1,0 +1,11 @@
+[package]
+name = "trace-peer"
+version = "0.1.0"
+description = "The protocol trace speaks to other traces and to the phone app, and its client"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# Blocking, like every other pump in trace. No TLS: Tailscale encrypts the connection.
+tungstenite = "0.24"

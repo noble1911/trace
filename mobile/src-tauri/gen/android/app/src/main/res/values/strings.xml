@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">trace</string>
+    <string name="main_activity_title">trace</string>
+    <string name="link_channel">Connection</string>
+    <string name="asks_channel">Agents that need you</string>
+    <string name="done_channel">Agents that finished</string>
+    <string name="link_text">Connected to your machines</string>
+    <string name="link_about">Keeps trace connected to your machines. You can turn this one off: alerts still arrive.</string>
+</resources>

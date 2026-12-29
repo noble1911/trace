@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tungstenite::{Message, WebSocket};
 
-use super::testing::{FakeBackend, TOKEN, WRONG_TOKEN};
+use super::testing::{FakeBackend, PHONE_CODE, PHONE_KEY, TOKEN, WRONG_TOKEN};
 use super::*;
 use crate::execution::peer::hub::Hub;
 use crate::execution::peer::protocol::{Envelope, Event, Request, PROTOCOL_VERSION};
@@ -288,5 +288,72 @@ fn one_address_cannot_hold_more_than_its_share_of_silent_sockets() {
         }
     }
     assert_eq!(closed, 16 - slots::MAX_PENDING_PER_IP);
+    rig.listener.stop();
+}
+
+fn pair(code: &str) -> Request {
+    Request::Pair {
+        protocol: PROTOCOL_VERSION,
+        code: code.into(),
+        client_name: "Pixel".into(),
+        device_id: "device-a".into(),
+    }
+}
+
+#[test]
+fn a_phone_trades_its_code_for_a_key_and_comes_in_with_that() {
+    let rig = rig();
+    let mut ws = connect(&rig);
+    say(&mut ws, 1, pair(PHONE_CODE));
+    let Some(Event::Paired { key }) = hear(&mut ws) else {
+        panic!("expected a key");
+    };
+    assert!(hear(&mut ws).is_none(), "that connection is over");
+    let mut ws = connect(&rig);
+    say(&mut ws, 1, hello(&key));
+    let Some(Event::Welcome { capabilities }) = hear(&mut ws) else {
+        panic!("expected a welcome");
+    };
+    assert!(capabilities.phone);
+    say(&mut ws, 2, Request::Agents);
+    assert!(matches!(hear(&mut ws), Some(Event::Agents { agents }) if agents.len() == 1));
+    rig.listener.stop();
+}
+
+#[test]
+fn a_wrong_code_gets_no_key_and_is_told_why() {
+    let rig = rig();
+    let mut ws = connect(&rig);
+    say(&mut ws, 1, pair(WRONG_TOKEN));
+    assert!(matches!(hear(&mut ws), Some(Event::Refused { reason }) if reason.contains("used")));
+    assert!(hear(&mut ws).is_none());
+    rig.listener.stop();
+}
+
+#[test]
+fn a_removed_phone_is_hung_up_on() {
+    let rig = rig();
+    let mut ws = connect(&rig);
+    say(&mut ws, 1, hello(PHONE_KEY));
+    assert!(matches!(hear(&mut ws), Some(Event::Welcome { .. })));
+    *rig.backend.phone_removed.lock() = true;
+    assert!(matches!(hear(&mut ws), Some(Event::Refused { .. })));
+    assert!(hear(&mut ws).is_none());
+    rig.listener.stop();
+    assert_eq!(
+        rig.backend.calls(),
+        ["here phone-1 true", "here phone-1 false"]
+    );
+}
+
+#[test]
+fn a_computer_isnt_let_in_to_what_phones_see() {
+    let rig = rig();
+    let mut ws = paired(&rig);
+    say(&mut ws, 2, Request::Agents);
+    assert!(matches!(
+        hear(&mut ws),
+        Some(Event::Error { id: Some(2), .. })
+    ));
     rig.listener.stop();
 }

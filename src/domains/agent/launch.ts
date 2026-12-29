@@ -83,6 +83,8 @@ interface LaunchOptions {
   provider?: AgentProvider;
   /** Sent as the first message (a terminal's positional prompt) — fresh conversations only. */
   prompt?: string;
+  /** A message to the agent, sent whether its conversation is new or resumed. */
+  message?: string;
   /** Chat or terminal for this start; unset keeps the ticket's last, else Settings' default. */
   transport?: Transport;
   /** Where it runs; unset takes Settings' default, else where the ticket ran last. */
@@ -113,6 +115,7 @@ export async function launchIssueAgent(
     cli,
     provider,
     prompt,
+    message,
     actor,
     createdBy,
     transport,
@@ -163,7 +166,8 @@ export async function launchIssueAgent(
       chosenProvider,
       chosenTransport,
       runsOn,
-      issueBoard ?? undefined
+      issueBoard ?? undefined,
+      message
     );
   if (byDefault) {
     await begin("vercel").catch((err) => {

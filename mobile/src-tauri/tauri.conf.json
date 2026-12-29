@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "trace",
+  "version": "0.1.0",
+  "identifier": "com.obsidianos.trace.mobile",
+  "build": {
+    "beforeDevCommand": "npx vite",
+    "devUrl": "http://localhost:1430",
+    "beforeBuildCommand": "npx vite build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "trace", "width": 412, "height": 892 }],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "../../src-tauri/icons/32x32.png",
+      "../../src-tauri/icons/128x128.png",
+      "../../src-tauri/icons/icon.icns",
+      "../../src-tauri/icons/icon.ico"
+    ],
+    "android": { "minSdkVersion": 26 }
+  }
+}

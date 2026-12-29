@@ -6,9 +6,9 @@
 
 pub mod connect;
 pub mod host;
-pub mod link;
 pub mod live;
 pub mod session;
 #[cfg(test)]
 pub(crate) mod testing;
-pub mod ws;
+
+pub use trace_peer::{link, ws};

@@ -17,6 +17,8 @@ interface ChatListProps {
   since: number | null;
   /** Subagents still running. */
   subagents: number;
+  /** Fetch rows older than the first held, where a conversation arrives in pages (the phone). */
+  onOlder?: () => Promise<void>;
 }
 
 /** Turns drawn at first, and added per "Show earlier". */
@@ -30,7 +32,7 @@ const drawn = new Map<string, number>();
 // bottom and stays put while you read further up. Long conversations stay
 // cheap: only the latest turns mount (older ones a click away), finished turns
 // are folded and memoised, and off-screen turns skip layout (content-visibility).
-export function ChatList({ turns, working, since, subagents }: ChatListProps) {
+export function ChatList({ turns, working, since, subagents, onOlder }: ChatListProps) {
   const { workspaceId } = useChatView();
   const { scrollRef, following, onScroll, jumpToLatest } = useFollowScroll(
     turns,
@@ -54,6 +56,21 @@ export function ChatList({ turns, working, since, subagents }: ChatListProps) {
     });
   };
 
+  // The same for older rows, which push down what you were reading as they arrive.
+  const [fetching, setFetching] = useState(false);
+  const fetchOlder = (older: () => Promise<void>) => {
+    const el = scrollRef.current;
+    const fromBottom = el ? el.scrollHeight - el.scrollTop : 0;
+    setFetching(true);
+    void older().finally(() => {
+      setFetching(false);
+      setLimit((l) => l + PAGE);
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop = el.scrollHeight - fromBottom;
+      });
+    });
+  };
+
   return (
     <div className="tx-wrap">
       <div className="tx-scroll ac-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={-1}>
@@ -61,6 +78,16 @@ export function ChatList({ turns, working, since, subagents }: ChatListProps) {
           {hidden > 0 && (
             <button type="button" className="btn ghost ac-earlier" onClick={showEarlier}>
               Show {Math.min(PAGE, hidden)} earlier {hidden === 1 ? "turn" : "turns"}
+            </button>
+          )}
+          {hidden === 0 && onOlder && (
+            <button
+              type="button"
+              className="btn ghost ac-earlier"
+              disabled={fetching}
+              onClick={() => fetchOlder(onOlder)}
+            >
+              {fetching ? "Loading…" : "Show earlier"}
             </button>
           )}
           {shown.map((turn) => (

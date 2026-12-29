@@ -1,0 +1,258 @@
+/* The phone app. The desktop's tokens with sizes for a thumb: every control is at
+   least 44px (38 for a chip, 32 inside a row), and text is a step larger. */
+:root:root {
+  --control-h: 44px;
+  --control-h-sm: 38px;
+  --control-h-xs: 32px;
+  --text-title: 22px;
+  --text-detail-title: 17px;
+  --text-body: 15.5px;
+  --text-ui: 15px;
+  --text-meta: 13.5px;
+  --text-label: 12px;
+  --chat-size: var(--text-body);
+}
+/* Android keeps the page clear of its bars and the keyboard (`MainActivity.keepClear`);
+   each screen scrolls itself. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A finger scrolls: the bar only says how far. */
+::-webkit-scrollbar {
+  width: 3px;
+  height: 0;
+}
+.mo-screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-body);
+  color: var(--fg-1);
+}
+.mo-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 4px 8px 4px 16px;
+}
+.mo-bar:has(> .btn.icon:first-child) {
+  padding-left: 4px;
+}
+.mo-bar h1 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-detail-title);
+  font-weight: 600;
+  color: var(--fg-0);
+}
+.mo-bar-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mo-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+  font-size: var(--text-meta);
+  color: var(--fg-1);
+}
+.mo-notice > svg {
+  flex: none;
+  color: var(--fg-2);
+}
+.mo-chips {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 0 16px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mo-chips > * {
+  flex: none;
+}
+.mo-input {
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-0);
+  color: var(--fg-0);
+  font-size: var(--text-body);
+}
+.mo-search {
+  flex: none;
+  margin: 0 16px 10px;
+}
+.mo-label {
+  margin: 0;
+  padding: 10px 16px 4px;
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+.mo-card .mo-label {
+  padding-inline: 0;
+}
+.mo-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+.mo-pad {
+  padding: 16px;
+}
+
+/* Computers and alerts. */
+.mo-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mo-page > * {
+  flex: none;
+}
+.mo-page h2 {
+  margin: 0;
+  font-size: var(--text-detail-title);
+  font-weight: 600;
+  color: var(--fg-0);
+}
+.mo-card {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-1);
+}
+.mo-card-head,
+.mo-setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mo-setting {
+  min-height: 52px;
+}
+.mo-grow {
+  flex: 1;
+  min-width: 0;
+}
+.mo-meta {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
+.mo-block {
+  display: block;
+}
+.mo-note {
+  margin: 10px 0 0;
+  font-size: var(--text-meta);
+  color: var(--fg-1);
+}
+.mo-wide {
+  width: 100%;
+  justify-content: center;
+  margin: 12px 0;
+}
+.mo-paste {
+  display: flex;
+  gap: 8px;
+}
+.mo-paste input {
+  flex: 1;
+}
+.mo-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  font-size: var(--text-meta);
+}
+.mo-facts dt {
+  color: var(--fg-3);
+}
+.mo-facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+.mo-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border-faint);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+.mo-facts + .mo-row {
+  margin-top: 12px;
+}
+.mo-time {
+  font-family: var(--font-mono);
+  color: var(--fg-3);
+}
+
+/* Scanning: Android draws the camera behind the page, so the page has to be clear. */
+html:has(.mo-scan),
+body:has(> .mo-scan) {
+  background: transparent;
+}
+body:has(> .mo-scan) > #root {
+  display: none;
+}
+.mo-scan {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.mo-scan-frame {
+  width: min(70vw, 320px);
+  aspect-ratio: 1;
+  margin: auto;
+  border: 2px solid var(--fg-0);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 100vmax var(--overlay);
+}
+.mo-scan-foot {
+  position: relative;
+  align-self: stretch;
+  padding: 14px 16px 12px;
+  background: var(--bg-0);
+  color: var(--fg-1);
+  font-size: var(--text-body);
+  text-align: center;
+}
+.mo-scan-foot p {
+  margin: 0;
+}
+
+.toaster {
+  inset: auto 12px 84px;
+  max-width: none;
+}

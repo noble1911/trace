@@ -16,6 +16,7 @@ export function copyPlain(text: string): Promise<void> {
  * Put `html` on the clipboard for apps that paste formatting (docs, mail, Slack),
  * with `text` beside it for the ones that don't (editors, terminals).
  */
-export function copyRich(html: string, text: string): Promise<void> {
-  return writeHtml(html, text);
+export async function copyRich(html: string, text: string): Promise<void> {
+  // Android's clipboard takes only text here.
+  await writeHtml(html, text).catch(() => writeText(text));
 }

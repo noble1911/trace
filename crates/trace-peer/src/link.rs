@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::execution::peer::protocol::{Event, Request};
+use crate::protocol::{Event, Request};
 
 /// Why a link couldn't be used.
 #[derive(Debug, Clone, PartialEq, Eq)]

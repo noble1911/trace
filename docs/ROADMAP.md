@@ -33,7 +33,9 @@ reviews, with what shipped and what's still open, live in [`reviews/`](reviews/)
       event log, trace's tools and the team's own MCP servers (Integrations → MCP servers),
       previews, and sandboxes that keep themselves alive on Pro and stop once idle.
       *Next:* per-turn checkpoints and undo, prepared snapshots, continue locally.
-- [ ] **iPhone and Android apps.** Not planned yet; they'd speak the remote-execution peer protocol.
+- [~] **Android app:** a remote control for the traces on your tailnet: pick a machine, see and run
+      all its sessions and ticket agents. Nothing runs on the phone. See [the plan](MOBILE_PLAN.md).
+- [ ] **iPhone app.** Not planned yet; it would reuse the Android app's screens and protocol crate.
 - [x] **Rebindable shortcuts:** Settings → Shortcuts lists every shortcut in this OS's keys and
       rebinds them, refusing keys a terminal or the system needs and ones already taken.
       ([#13](https://github.com/noble1911/trace/pull/13)) Shortcuts show in menus, tooltips, the

@@ -10,12 +10,14 @@ use base64::Engine;
 use crate::execution::peer::backend::{is_served, Backend, Requester, SpawnRequest};
 use crate::execution::peer::protocol::{Envelope, Event, Request};
 
+use super::phone::PhoneView;
+
 /// The most a `Spawn` prompt or `Input` may carry. Pasting a file is fine; a
 /// megabyte of it is not a keystroke.
-const MAX_TEXT: usize = 256 * 1024;
+pub(super) const MAX_TEXT: usize = 256 * 1024;
 
 pub struct Handler {
-    backend: Arc<dyn Backend>,
+    pub(super) backend: Arc<dyn Backend>,
     /// The client this connection serves.
     from: Requester,
     /// Workspaces this client is attached to, with the last output seq it has
@@ -23,10 +25,12 @@ pub struct Handler {
     attached: HashMap<String, u64>,
     /// Where a `Spawn`'s answer comes from, since it can take seconds
     /// (a worktree is made first) and output must keep flowing meanwhile.
-    late: Sender<Event>,
+    pub(super) late: Sender<Event>,
+    /// What a phone is watching. None for a computer, which may not ask.
+    pub(super) phone: Option<PhoneView>,
 }
 
-fn error(id: Option<u64>, message: impl Into<String>) -> Event {
+pub(super) fn error(id: Option<u64>, message: impl Into<String>) -> Event {
     Event::Error {
         id,
         message: message.into(),
@@ -39,6 +43,13 @@ fn workspace_of(request: &Request) -> Option<&str> {
         Request::Attach { workspace_id, .. }
         | Request::Input { workspace_id, .. }
         | Request::Resize { workspace_id, .. }
+        | Request::OpenChat { workspace_id, .. }
+        | Request::ChatBefore { workspace_id, .. }
+        | Request::Send { workspace_id, .. }
+        | Request::Answer { workspace_id, .. }
+        | Request::Choose { workspace_id, .. }
+        | Request::Interrupt { workspace_id }
+        | Request::Start { workspace_id }
         | Request::Stop { workspace_id } => Some(workspace_id),
         _ => None,
     }
@@ -51,7 +62,14 @@ impl Handler {
             from,
             attached: HashMap::new(),
             late,
+            phone: None,
         }
+    }
+
+    /// Serve a phone's requests too.
+    pub fn for_phone(mut self) -> Self {
+        self.phone = Some(PhoneView::default());
+        self
     }
 
     /// Serve one request after the connection is paired.
@@ -114,7 +132,10 @@ impl Handler {
                 cols,
                 rows,
             } => self.done(id, self.backend.resize(&workspace_id, cols, rows)),
-            Request::Stop { workspace_id } => self.done(id, self.backend.stop(&workspace_id)),
+            Request::Stop { workspace_id } if self.phone.is_none() => {
+                self.done(id, self.backend.stop(&workspace_id))
+            }
+            other => self.phone_request(id, other),
         }
     }
 
@@ -186,7 +207,7 @@ impl Handler {
             Event::Turn { workspace_id, .. } => {
                 self.attached.contains_key(workspace_id).then_some(event)
             }
-            _ => None,
+            _ => self.phone.as_mut()?.live(event),
         }
     }
 }

@@ -4,6 +4,7 @@ import { useChatSleep } from "@/domains/agentChat/sleep";
 import { useBoardAutoRefresh } from "@/domains/board/hooks/useBoardAutoRefresh";
 import { useIssuesStore } from "@/domains/issues/store";
 import { attentionCount, useLiveStore } from "@/domains/live/store";
+import { usePhones } from "@/domains/phones/usePhones";
 import { useWorktreeSetupToasts } from "@/domains/repos/useWorktreeSetupToasts";
 import { useScheduleEvents } from "@/domains/schedules/hooks/useScheduleEvents";
 import { setDockBadge } from "@/ipc/notify";
@@ -37,6 +38,8 @@ export function useAppServices(nav: NavId, setNav: (nav: NavId) => void): number
   useChatSleep();
 
   useAppEvents();
+  // Mobile control: paired phones see and drive every agent here.
+  usePhones();
 
   useBoardSelection(nav);
   useUpdateCheck();

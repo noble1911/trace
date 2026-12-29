@@ -31,7 +31,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            crates/trace-peer
+            mobile/src-tauri
 
       - name: Install Linux system libraries
         run: scripts/install-linux-build-deps.sh
@@ -44,6 +47,16 @@ jobs:
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::disallowed_methods
       - run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
+
+      # The protocol the desktop shares with the phone app, and that app's own Rust. Its
+      # Android half (Kotlin, JNI) needs the Android SDK, so it isn't built here.
+      - name: Phone app
+        run: |
+          for crate in crates/trace-peer mobile/src-tauri; do
+            cargo fmt --manifest-path "$crate/Cargo.toml" --check
+            cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets -- -D warnings
+            cargo test --manifest-path "$crate/Cargo.toml" --no-fail-fast
+          done
 
       # Audits are advisory until existing advisories are cleared (non-blocking).
       - run: npm audit --audit-level=high

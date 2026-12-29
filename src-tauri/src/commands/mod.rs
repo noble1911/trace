@@ -31,6 +31,7 @@ pub mod orchestrator;
 pub mod peer_server;
 pub mod peers;
 pub mod permissions;
+pub mod phones;
 pub mod plans;
 pub mod pr;
 pub mod pr_list;

@@ -303,6 +303,14 @@
   color: var(--c-accent);
   text-decoration-color: var(--c-accent);
 }
+/* Only its name, where there's no opening it (the phone). */
+.tx-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+}
 .tx-file-link .dir {
   color: var(--fg-3);
 }

@@ -106,6 +106,8 @@ pub fn start_session_agent(
     extra_args: Option<Vec<String>>,
     // "chat" | "terminal"; unset keeps what this agent ran on last.
     transport: Option<String>,
+    // Its first message, on a new conversation or a resumed one.
+    initial_prompt: Option<String>,
 ) -> Result<(), String> {
     if state.pty_sessions.lock().contains_key(&agent_id) {
         return Ok(());
@@ -135,8 +137,8 @@ pub fn start_session_agent(
         cli,
         None,
         extra_args.unwrap_or_default(),
-        None,
-        None,
+        initial_prompt.clone(),
+        initial_prompt,
         provider,
         transport
             .as_deref()

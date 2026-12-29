@@ -4,15 +4,18 @@
 
 pub mod app_backend;
 pub mod backend;
-pub mod capabilities;
 pub mod client;
 pub mod discovery;
 pub mod hub;
 pub mod pairing;
+pub mod phone_backend;
+pub mod phones;
 pub mod probe;
-pub mod protocol;
 pub mod publish;
 pub mod server;
 pub mod settings;
 pub mod supervisor;
 pub mod tailscale;
+
+/// Shared with the phone app, so the two can't drift apart.
+pub use trace_peer::{capabilities, protocol};

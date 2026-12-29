@@ -5,9 +5,10 @@
 
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::backend::{plan_replay, Backend, Replay, Requester, SpawnRequest};
+use super::backend::{plan_replay, Access, Backend, Replay, Requester, SpawnRequest};
 use super::capabilities::{summarize, RepoSummary, ServerCapabilities};
 use super::protocol::RemoteSession;
+use super::{pairing, phones, settings};
 use crate::commands::session_origin::CreatedBy;
 use crate::state::AppState;
 
@@ -15,7 +16,7 @@ use crate::state::AppState;
 pub const SESSION_ADDED: &str = "session-added";
 
 pub struct AppBackend {
-    app: AppHandle,
+    pub(super) app: AppHandle,
     /// This machine's name on the tailnet.
     name: String,
 }
@@ -31,7 +32,7 @@ impl AppBackend {
             && !crate::agent_tools::defs(&self.app).is_empty()
     }
 
-    fn state(&self) -> tauri::State<'_, AppState> {
+    pub(super) fn state(&self) -> tauri::State<'_, AppState> {
         self.app.state::<AppState>()
     }
 }
@@ -82,8 +83,18 @@ fn agents() -> Vec<String> {
 }
 
 impl Backend for AppBackend {
-    fn token(&self) -> Result<String, String> {
-        super::pairing::server_token()
+    fn access(&self, token: &str) -> Result<Access, String> {
+        // Each way in has its own switch: a phone's key works with the computers' switch
+        // off, and the other way round.
+        if settings::server_enabled() && pairing::accepts(&pairing::server_token()?, token) {
+            return Ok(Access::Computer);
+        }
+        if settings::phones_enabled() {
+            if let Some(phone) = phones::keys::admit(token) {
+                return Ok(Access::Phone(phone.id));
+            }
+        }
+        Err("wrong pairing token".to_string())
     }
 
     fn capabilities(&self) -> ServerCapabilities {

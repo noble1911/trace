@@ -37,6 +37,9 @@ This is the project's headline convention. Everything below supports it.
 
 ## Architecture
 
+Beside the desktop app: `crates/trace-peer/` is the peer protocol, pairing code and client it shares with
+`mobile/`, the Android remote control (screens in `src/mobile/`, design in `docs/MOBILE_PLAN.md`).
+
 **Frontend — organize by domain, not by layer.** Feature code lives under `src/domains/<domain>/`; shared
 primitives under `src/components/`; the app shell under `src/app/`. Typed backend calls live in `src/ipc/`
 (one file per command area), **not** in the domains.
@@ -69,6 +72,7 @@ src/
     ├── fleet/              # every running agent
     ├── live/               # each agent's live state (the source for StatusLight) + answering its prompts
     ├── recap/              # each agent's "where it's up to" (Haiku, at turn end) + "since you looked"
+    ├── phones/             # Mobile control: its settings and QR code, telling phones about every agent, doing what they ask
     ├── orchestrator/       # the assistant in the side panel
     ├── agentTools/         # the tools agents call on trace (board = the orchestrator's, + scheduled prompts)
     ├── sidebar/            # the rail's pages: order, show/hide, tracker-page rule (Settings → Sidebar)
@@ -233,6 +237,11 @@ sizes, which control to use, where panels go, how agent state is drawn — and r
   `start_agent` skips the local worktree, and Terminal, Tests, Raise PR and Merge go (`agent/runsOn.ts`). Live tests:
   `cargo test vercel_live -- --ignored` with a token in `~/.config/trace-dev/vercel-token`.
   Design and findings: `docs/REMOTE_EXECUTION_PLAN.md`.
+- **Mobile control:** paired phones see and drive every agent here over the peer server
+  (Integrations → Tailscale, off by default; `execution/peer/phones/`, `domains/phones/`). Each phone
+  has its own key, traded for a one-use QR code; only its hash is kept. The window describes the
+  agents and runs what a phone asks, through the same functions its own buttons use. Design:
+  `docs/MOBILE_PLAN.md`.
 - **Lifecycle:** moving a card transitions the tracker's issue. With Settings' auto-start on, landing in the first
   in-progress column also starts its agent. That's the only automation: agents raise their own PRs, and the
   detail view's PR actions are explicit clicks.

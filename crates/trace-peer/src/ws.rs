@@ -8,7 +8,8 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 use super::link::{Connector, Link, LinkError};
-use crate::execution::peer::protocol::{Envelope, Event, Request};
+use crate::protocol::{Envelope, Event, Request};
+use crate::steady::Steady;
 
 /// How long to wait for a machine to answer at all.
 const CONNECT_WITHIN: Duration = Duration::from_secs(4);
@@ -19,7 +20,7 @@ const MAX_FRAME: usize = 1024 * 1024;
 pub struct WsConnector;
 
 struct WsLink {
-    ws: WebSocket<TcpStream>,
+    ws: WebSocket<Steady<TcpStream>>,
 }
 
 impl Connector for WsConnector {
@@ -47,7 +48,7 @@ impl Connector for WsConnector {
         };
         let (ws, _) = tungstenite::client::client_with_config(
             format!("ws://{address}/"),
-            stream,
+            Steady(stream),
             Some(config),
         )
         .map_err(|e| unreachable(format!("Not a trace server: {e}")))?;
@@ -75,6 +76,7 @@ impl Link for WsLink {
     fn recv(&mut self, wait: Duration) -> Result<Option<Event>, LinkError> {
         self.ws
             .get_mut()
+            .0
             .set_read_timeout(Some(wait.max(Duration::from_millis(1))))
             .map_err(|e| LinkError::Lost(e.to_string()))?;
         match self.ws.read() {

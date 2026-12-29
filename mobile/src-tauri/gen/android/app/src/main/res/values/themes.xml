@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.trace_mobile" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Behind the bars and the keyboard: the page's own colour, bg-0 in tokens.css. -->
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
