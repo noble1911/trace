@@ -35,6 +35,9 @@ pub fn start_agent(
     host: Option<String>,
     // The ticket's board (`provider:boardId`), whose settings can pick its repo.
     board_key: Option<String>,
+    // Sent whether the conversation is new or resumed: a message typed to a stopped
+    // agent, where `initial_prompt` is a kickoff that only a new one wants.
+    message: Option<String>,
 ) -> Result<(), String> {
     if state.pty_sessions.lock().contains_key(&issue_key) {
         return Ok(());
@@ -65,8 +68,8 @@ pub fn start_agent(
         cli,
         model,
         extra_args.unwrap_or_default(),
-        initial_prompt,
-        None,
+        message.clone().or(initial_prompt),
+        message,
         provider,
         transport.as_deref().and_then(Transport::parse),
         cols,

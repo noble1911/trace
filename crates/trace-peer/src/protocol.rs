@@ -13,7 +13,9 @@
 //! what it can't do.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use super::agents::AgentEntry;
 use super::capabilities::ServerCapabilities;
 
 /// Bumped when a message changes meaning. Adding a message type doesn't bump
@@ -83,6 +85,62 @@ pub enum Request {
     /// End the agent, for everyone watching it.
     #[serde(rename_all = "camelCase")]
     Stop { workspace_id: String },
+
+    // ---- For a phone ---------------------------------------------------------
+    // Served only to a connection made with a phone's key (`capabilities.phone`).
+    /// Trade the one-use code a server is showing for a key of this phone's own. Takes
+    /// `Hello`'s place: answered with [`Event::Paired`], and the connection ends.
+    #[serde(rename_all = "camelCase")]
+    Pair {
+        protocol: u32,
+        /// Never logged or echoed.
+        code: String,
+        /// Shown on the server, e.g. "Pixel 9a".
+        client_name: String,
+        /// Made once by the app, so pairing a phone again replaces it.
+        device_id: String,
+    },
+    /// Every agent, running or not: [`Event::Agents`], then each change as it happens.
+    Agents,
+    /// Be told when an agent needs a person or finishes, starting with what was missed
+    /// after alert `since` and still stands (0 for all of it).
+    Alerts { since: u64 },
+    /// Follow a chat agent's conversation: its last `limit` rows, then live.
+    #[serde(rename_all = "camelCase")]
+    OpenChat { workspace_id: String, limit: u32 },
+    /// The `limit` rows before `before_seq`, for scrolling back.
+    #[serde(rename_all = "camelCase")]
+    ChatBefore {
+        workspace_id: String,
+        before_seq: u64,
+        limit: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    CloseChat { workspace_id: String },
+    /// A message to the agent, which is started first if it's stopped.
+    #[serde(rename_all = "camelCase")]
+    Send { workspace_id: String, text: String },
+    /// Answer an approval or question row of a chat.
+    #[serde(rename_all = "camelCase")]
+    Answer {
+        workspace_id: String,
+        request_id: String,
+        /// The journal's own answer shape (`agent_session::journal::Answer`).
+        answer: Value,
+    },
+    /// Answer a terminal agent's prompt: one of its ask's `choices`.
+    #[serde(rename_all = "camelCase")]
+    Choose {
+        workspace_id: String,
+        ask_id: String,
+        choice: String,
+    },
+    /// Stop the running turn; the agent stays up.
+    #[serde(rename_all = "camelCase")]
+    Interrupt { workspace_id: String },
+    /// Start a stopped agent on the conversation it had.
+    #[serde(rename_all = "camelCase")]
+    Start { workspace_id: String },
 }
 
 /// One agent the server runs, as `List` reports it.
@@ -162,6 +220,37 @@ pub enum Event {
         #[serde(default)]
         last_message: Option<String>,
     },
+    /// The answer to a `Pair`: this phone's key, its token from now on.
+    Paired { key: String },
+    /// Every agent there is.
+    Agents { agents: Vec<AgentEntry> },
+    /// One agent, new or changed.
+    Agent { agent: Box<AgentEntry> },
+    /// An agent that's gone: its session was removed.
+    #[serde(rename_all = "camelCase")]
+    AgentGone { workspace_id: String },
+    /// Something a person should hear about.
+    Alert(Alert),
+    /// Rows of a conversation. Each is upserted by its `id`; a higher `revision`
+    /// replaces a lower one.
+    #[serde(rename_all = "camelCase")]
+    Chat {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u64>,
+        workspace_id: String,
+        rows: Vec<Value>,
+        /// These replace every row the client holds.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reset: bool,
+        /// Whether there are older rows, when this answers a request for some.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        more: Option<bool>,
+    },
+    /// A chat agent's model, busy state, limits and so on.
+    #[serde(rename_all = "camelCase")]
+    ChatInfo { workspace_id: String, info: Value },
+    /// A request that has no other answer worked.
+    Done { id: u64 },
     /// A request failed. `id` is the request's, when it had one.
     #[serde(rename_all = "camelCase")]
     Error {
@@ -169,6 +258,51 @@ pub enum Event {
         id: Option<u64>,
         message: String,
     },
+}
+
+/// Why a phone should buzz.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Alert {
+    /// Goes up with every alert, across the server's restarts too.
+    pub seq: u64,
+    /// Unix ms.
+    pub at: u64,
+    pub workspace_id: String,
+    pub title: String,
+    /// The agent is blocked on a person; otherwise it finished its turn.
+    pub needs_you: bool,
+    /// What sort it is, for a phone that wants only some. Not said by an older trace.
+    #[serde(default)]
+    pub kind: Option<AlertKind>,
+    pub text: String,
+}
+
+/// The sorts of alert a phone can be told about, or not.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum AlertKind {
+    /// It wants to run or change something.
+    Permission,
+    Question,
+    /// A plan to approve.
+    Plan,
+    /// It waits for a person, without saying for what.
+    Input,
+    /// Its turn is over.
+    Finished,
+    /// Its turn is over, with a dev server or the like left running.
+    StillRunning,
+    /// One a newer trace has and this side doesn't.
+    #[serde(other)]
+    Other,
+}
+
+impl AlertKind {
+    /// Whether the agent is blocked on a person.
+    pub fn needs_you(self) -> bool {
+        !matches!(self, Self::Finished | Self::StillRunning)
+    }
 }
 
 /// Read one client frame. A frame that isn't a request this side knows still

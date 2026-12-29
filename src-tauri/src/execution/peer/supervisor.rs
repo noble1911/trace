@@ -1,10 +1,11 @@
 //! Keeps the peer server matching the world: listening on this machine's
-//! Tailscale IP while the setting is on and Tailscale is up, and not otherwise.
+//! Tailscale IP while a setting wants it (other computers, or Mobile control) and
+//! Tailscale is up, and not otherwise.
 //!
 //! A thread looks every [`POLL`] (and at once when the setting changes). If
 //! Tailscale goes down or the IP changes, it stops the listener, hanging up its
 //! clients, says so in the log, and binds again when an address returns. It asks
-//! Tailscale nothing while the setting is off.
+//! Tailscale nothing while both are off.
 
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
@@ -24,6 +25,19 @@ use super::tailscale::{self, TailnetState, TailscaleStatus};
 use crate::state::AppState;
 
 const POLL: Duration = Duration::from_secs(10);
+
+/// The port this trace serves on. Another trace always looks at `PEER_PORT`; a debug
+/// build can serve beside the installed one, for a phone paired with it, by setting
+/// `TRACE_DEV_PEER_PORT`.
+pub fn port() -> u16 {
+    if cfg!(debug_assertions) {
+        let set = std::env::var("TRACE_DEV_PEER_PORT").ok();
+        if let Some(port) = set.and_then(|p| p.parse().ok()) {
+            return port;
+        }
+    }
+    PEER_PORT
+}
 
 /// What the server is doing, for Settings.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -81,7 +95,7 @@ pub fn want(enabled: bool, tailscale: impl FnOnce() -> TailscaleStatus) -> (Want
     let want = match status.state {
         TailnetState::Running => match status.device.and_then(|d| d.ip) {
             Some(ip) => match tailnet_ip(&ip) {
-                Ok(ip) => Want::Listen(SocketAddr::new(ip, PEER_PORT)),
+                Ok(ip) => Want::Listen(SocketAddr::new(ip, port())),
                 Err(e) => Want::Not(e),
             },
             None => Want::Not("Tailscale has no address for this computer".into()),
@@ -115,7 +129,7 @@ pub fn start(app: AppHandle) {
     let (wake, woken) = channel::<()>();
     let status = Arc::new(Mutex::new(ServerStatus {
         enabled: false,
-        port: PEER_PORT,
+        port: port(),
         listening: None,
         waiting_for: None,
         clients: 0,
@@ -136,7 +150,7 @@ fn watch(app: AppHandle, woken: std::sync::mpsc::Receiver<()>, status: Arc<Mutex
     let mut listener: Option<Listener> = None;
     let mut last_said = String::new();
     loop {
-        let enabled = settings::server_enabled();
+        let enabled = settings::server_enabled() || settings::phones_enabled();
         let (wanted, name) = want(enabled, tailscale::status);
         let mut say = |line: String| {
             if line != last_said {
@@ -168,7 +182,7 @@ fn watch(app: AppHandle, woken: std::sync::mpsc::Receiver<()>, status: Arc<Mutex
         }
         *status.lock() = ServerStatus {
             enabled,
-            port: PEER_PORT,
+            port: port(),
             listening: listener.as_ref().map(|l| l.addr().to_string()),
             waiting_for: match (&listener, &wanted) {
                 (None, Want::Not(why)) if enabled => Some(why.clone()),

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": ["barcode-scanner:default"]
+}

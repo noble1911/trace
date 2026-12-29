@@ -43,6 +43,11 @@ export function rememberedIssueBoard(issueKey: string): string | null {
   return load()[issueKey]?.board ?? null;
 }
 
+/** Every remembered ticket's title, by key. A copy. */
+export function rememberedIssueTitles(): Record<string, string> {
+  return Object.fromEntries(Object.entries(load()).map(([key, i]) => [key, i.summary]));
+}
+
 export function rememberedIssueTitle(issueKey: string): string | null {
   return load()[issueKey]?.summary ?? null;
 }

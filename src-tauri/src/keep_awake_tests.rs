@@ -5,11 +5,16 @@ use super::*;
 
 #[test]
 fn held_only_when_enabled_with_a_live_agent() {
-    assert!(should_hold(true, 1));
-    assert!(should_hold(true, 3));
-    assert!(!should_hold(true, 0));
-    assert!(!should_hold(false, 2));
-    assert!(!should_hold(false, 0));
+    assert!(should_hold(true, 1, false));
+    assert!(should_hold(true, 3, false));
+    assert!(!should_hold(true, 0, false));
+    assert!(!should_hold(false, 2, false));
+    assert!(!should_hold(false, 0, false));
+}
+
+#[test]
+fn mobile_control_can_hold_it_with_nothing_running() {
+    assert!(should_hold(false, 0, true));
 }
 
 #[test]

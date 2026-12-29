@@ -75,6 +75,8 @@ pub struct AppState {
     /// Where agent output, run state and turns go for peer traces watching
     /// (`execution::peer`).
     pub peer_hub: std::sync::Arc<crate::execution::peer::hub::Hub>,
+    /// Mobile control: the pairing code on show, and what phones are told.
+    pub phones: crate::execution::peer::phones::Phones,
 }
 
 impl AppState {

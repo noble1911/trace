@@ -1,5 +1,7 @@
 import { notifyOnWaiting, notifySoundOn, notifySoundPath } from "@/domains/agent/defaults";
 import { clearAsk } from "@/domains/live/sync";
+import { alertPhones } from "@/domains/phones/alert";
+import { isFinishedForPhones } from "@/domains/phones/leftRunning";
 import { isScheduledRun } from "@/domains/schedules/ids";
 import { workspaceTitle } from "@/domains/sessions/agentRoster";
 import { useSessionsStore } from "@/domains/sessions/store";
@@ -64,6 +66,12 @@ const armed = new Set<string>();
  */
 const backgroundPending = new Map<string, number>();
 
+/** What's left running, when that's only shells and monitors (`AgentTurn.leftRunning`). */
+const leftRunning = new Map<string, readonly string[]>();
+
+/** Workspaces whose phones have heard that this turn finished, with those still running. */
+const phonesTold = new Set<string>();
+
 /** Workspaces blocked on a human (permission prompt, …) until the user acts. */
 const askingForHuman = new Set<string>();
 
@@ -116,6 +124,7 @@ function defer(
 /** The user gave this workspace work — its next quiet stretch may notify. */
 export function armWaitingNotify(workspaceId: string): void {
   armed.add(workspaceId);
+  phonesTold.delete(workspaceId);
   askIsOver(workspaceId);
 }
 
@@ -170,13 +179,15 @@ export function restoreTurnMemory(workspaceId: string, memory: TurnMemory): void
  */
 export function settleBackground(workspaceId: string): void {
   backgroundPending.delete(workspaceId);
+  leftRunning.delete(workspaceId);
 }
 
 /** Forget a workspace entirely (agent stopped or exited): arming + timers. */
 export function cancelWaitingWatch(workspaceId: string): void {
   forgetAlertToast(workspaceId);
   armed.delete(workspaceId);
-  backgroundPending.delete(workspaceId);
+  settleBackground(workspaceId);
+  phonesTold.delete(workspaceId);
   askingForHuman.delete(workspaceId);
   clearTimer(waitingTimers, workspaceId);
   clearTimer(notifyTimers, workspaceId);
@@ -193,7 +204,15 @@ function quietForPill(workspaceId: string) {
 function quietForNotify(workspaceId: string) {
   // Checked before the arming is consumed: the notification belongs to the
   // turn that finishes once the background work is done.
-  if (busyInBackground(workspaceId)) return;
+  if (busyInBackground(workspaceId)) {
+    // A phone hears now if that's a dev server, which may never be done.
+    const left = leftRunning.get(workspaceId);
+    if (isFinishedForPhones(left, armed.has(workspaceId), phonesTold.has(workspaceId))) {
+      phonesTold.add(workspaceId);
+      alertPhones(workspaceId, false, left);
+    }
+    return;
+  }
   maybeNotifyWaiting(workspaceId);
 }
 
@@ -224,8 +243,11 @@ export function noteTurnOver(workspaceId: string): void {
 }
 
 /** An agent's hook-reported turn event (see `AgentTurn`). */
-export function noteAgentTurn({ workspaceId, event, backgroundTasks }: AgentTurn): void {
+export function noteAgentTurn(turn: AgentTurn): void {
+  const { workspaceId, event, backgroundTasks } = turn;
   if (event === "stop") {
+    if (turn.leftRunning?.length) leftRunning.set(workspaceId, turn.leftRunning);
+    else leftRunning.delete(workspaceId);
     const wasPending = backgroundPending.has(workspaceId);
     if (backgroundTasks > 0) {
       backgroundPending.set(workspaceId, backgroundTasks);
@@ -252,6 +274,7 @@ function maybeNotifyNeedsInput(workspaceId: string) {
   // News whether or not the user armed this turn — but it stands in for the
   // turn's quiet-timer notification rather than adding a second one.
   armed.delete(workspaceId);
+  alertPhones(workspaceId, true);
   alertUnlessWatching(
     workspaceId,
     (title) => `${title} needs you`,
@@ -269,6 +292,7 @@ function maybeNotifyWaiting(workspaceId: string) {
   // quiet below, so a turn the user already saw can't resurface on a later
   // repaint — it takes new input from them to arm the next one.
   if (!armed.delete(workspaceId)) return;
+  if (!phonesTold.has(workspaceId)) alertPhones(workspaceId, false);
   alertUnlessWatching(workspaceId, (title) => `${title} is ready`, "The agent finished its turn.");
 }
 

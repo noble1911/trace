@@ -9,6 +9,9 @@
 //! goes through (`AppState::pty_sessions`, `AppState::chat_agents`), so the count is read
 //! from them rather than from calls at each start and exit.
 //!
+//! Mobile control has an option of its own to hold it with no agent live, so a phone
+//! can always reach this computer.
+//!
 //! One worker thread owns the hold: it re-reads the count every few seconds, and
 //! [`sync`] wakes it at once (the setting changed). The OS call is made and undone on that
 //! one long-lived thread, which Windows' per-thread request needs and which keeps
@@ -34,8 +37,8 @@ const POLL: Duration = Duration::from_secs(5);
 const RELEASE_WAIT: Duration = Duration::from_secs(1);
 
 /// Whether the computer should be held awake.
-pub fn should_hold(enabled: bool, live_agents: usize) -> bool {
-    enabled && live_agents > 0
+pub fn should_hold(enabled: bool, live_agents: usize, for_phones: bool) -> bool {
+    for_phones || (enabled && live_agents > 0)
 }
 
 /// How many live agents there are: every PTY except the Terminal tab's plain shells,
@@ -93,10 +96,12 @@ enum Message {
 
 static WORKER: OnceLock<Sender<Message>> = OnceLock::new();
 static ENABLED: AtomicBool = AtomicBool::new(true);
+static FOR_PHONES: AtomicBool = AtomicBool::new(false);
 
 /// Start the worker. Call once, at app setup.
 pub fn start(app: AppHandle) {
     ENABLED.store(settings::load(), Ordering::SeqCst);
+    FOR_PHONES.store(phones_want_it(), Ordering::SeqCst);
     let (tx, rx) = mpsc::channel();
     if WORKER.set(tx).is_err() {
         return;
@@ -112,7 +117,11 @@ pub fn start(app: AppHandle) {
                 }
                 Ok(Message::Sync) | Err(RecvTimeoutError::Timeout) => {
                     let live = app.try_state::<AppState>().map_or(0, |s| live_agents(&s));
-                    holder.apply(should_hold(ENABLED.load(Ordering::SeqCst), live));
+                    holder.apply(should_hold(
+                        ENABLED.load(Ordering::SeqCst),
+                        live,
+                        FOR_PHONES.load(Ordering::SeqCst),
+                    ));
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -125,6 +134,17 @@ pub fn sync() {
     if let Some(worker) = WORKER.get() {
         let _ = worker.send(Message::Sync);
     }
+}
+
+fn phones_want_it() -> bool {
+    use crate::execution::peer::settings;
+    settings::phones_enabled() && settings::phones_keep_awake()
+}
+
+/// Mobile control's settings changed: apply them now.
+pub fn sync_phones() {
+    FOR_PHONES.store(phones_want_it(), Ordering::SeqCst);
+    sync();
 }
 
 /// Whether the setting is on.

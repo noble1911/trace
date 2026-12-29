@@ -6,7 +6,10 @@
 use std::collections::VecDeque;
 
 use super::capabilities::ServerCapabilities;
-use super::protocol::RemoteSession;
+use super::phones::chat::Page;
+use super::phones::relay::Action;
+use super::protocol::{Alert, RemoteSession};
+use trace_peer::agents::AgentEntry;
 
 /// The client on the other end of a connection.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14,6 +17,23 @@ pub struct Requester {
     /// Its tailnet address, which the server can look up a device name for.
     pub address: String,
     /// What it called itself in `hello`. Its own say-so: only a fallback.
+    pub name: String,
+}
+
+/// What a token lets its connection do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Access {
+    /// Another trace: it lists running terminal agents, starts sessions and follows them.
+    Computer,
+    /// A paired phone, by its id: every agent there is.
+    Phone(String),
+}
+
+/// A phone asking to pair.
+#[derive(Debug, Clone)]
+pub struct NewPhone {
+    pub code: String,
+    pub device_id: String,
     pub name: String,
 }
 
@@ -43,10 +63,11 @@ pub struct Replay {
     pub last_seq: u64,
 }
 
-pub trait Backend: Send + Sync {
-    /// The server's pairing token. Read at every `hello`, before every request and
-    /// once a second, so rotating it also ends connections paired with the old one.
-    fn token(&self) -> Result<String, String>;
+pub trait Backend: PhoneBackend {
+    /// What `token` lets in, or why it doesn't (for the log). Asked at every `hello`,
+    /// before every request and once a second, so rotating the token, removing a phone
+    /// or switching either off also ends the connections it covered.
+    fn access(&self, token: &str) -> Result<Access, String>;
     fn capabilities(&self) -> ServerCapabilities;
     fn sessions(&self) -> Vec<RemoteSession>;
     /// Make a session and start its agent. Returns its workspace id.
@@ -57,6 +78,23 @@ pub trait Backend: Send + Sync {
     /// One PTY serves every viewer, so whoever resizes last sets the size.
     fn resize(&self, workspace_id: &str, cols: u16, rows: u16) -> Result<(), String>;
     fn stop(&self, workspace_id: &str) -> Result<(), String>;
+}
+
+/// The part only a phone uses.
+pub trait PhoneBackend: Send + Sync {
+    /// Trade a one-use code for a new phone's key. The error is shown on the phone.
+    fn pair_phone(&self, phone: NewPhone) -> Result<String, String>;
+    /// A phone's connection opened or closed.
+    fn phone_here(&self, id: &str, open: bool);
+    /// Every agent, or None while the window hasn't said yet.
+    fn agents(&self) -> Option<Vec<AgentEntry>>;
+    fn missed_alerts(&self, since: u64) -> Vec<Alert>;
+    /// The last `limit` rows of a conversation before `before`.
+    fn chat(&self, workspace_id: &str, before: Option<u64>, limit: usize) -> Result<Page, String>;
+    /// What a chat agent last reported about itself.
+    fn chat_info(&self, workspace_id: &str) -> Option<serde_json::Value>;
+    /// Do something to an agent, and wait for how it went.
+    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String>;
 }
 
 /// Whether a peer may see or drive this workspace: agents, not the plain shell

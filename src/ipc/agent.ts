@@ -55,7 +55,9 @@ export function startAgent(
   /** Unset keeps where the ticket ran last (this machine if it never ran). */
   host?: RunsOn,
   /** The ticket's board (`provider:boardId`), whose settings can pick its repo. */
-  boardKey?: string
+  boardKey?: string,
+  /** Sent on a new or a resumed conversation; `initialPrompt` only reaches a new one. */
+  message?: string
 ): Promise<void> {
   return invoke("start_agent", {
     issueKey,
@@ -70,6 +72,7 @@ export function startAgent(
     transport: transport ?? null,
     host: host ?? null,
     boardKey: boardKey ?? null,
+    message: message ?? null,
   });
 }
 

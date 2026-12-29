@@ -1,5 +1,6 @@
 use super::super::testing::{caps, peer, FakeServer};
 use super::*;
+use crate::execution::peer::protocol::{Request, PROTOCOL_VERSION};
 
 #[test]
 fn hello_carries_the_token_and_returns_the_servers_capabilities() {

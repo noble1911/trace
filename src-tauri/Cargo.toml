@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# The peer protocol and client, shared with the phone app (`mobile/`)
+trace-peer = { path = "../crates/trace-peer" }
 # `unstable`: child webviews in trace's window, for the Browser tab (`browser::webview`)
 tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-opener = "2"
@@ -28,6 +30,8 @@ tokio = { version = "1", features = ["full"] }
 # Interactive PTY transport (hosts the real Claude TUI)
 portable-pty = "0.8"
 base64 = "0.22"
+# The code a phone scans to pair (`execution::peer::phones::code`).
+qrcodegen = "1.8"
 sha2 = "0.10"
 
 # Loopback MCP endpoint serving trace's tools to its own agents

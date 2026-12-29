@@ -2,14 +2,24 @@
 
 use parking_lot::Mutex;
 
-use crate::execution::peer::backend::{Backend, Replay, SpawnRequest};
+use crate::execution::peer::backend::{
+    Access, Backend, NewPhone, PhoneBackend, Replay, SpawnRequest,
+};
 use crate::execution::peer::capabilities::{RepoSummary, ServerCapabilities};
-use crate::execution::peer::protocol::RemoteSession;
+use crate::execution::peer::pairing;
+use crate::execution::peer::phones::chat::{page, Page};
+use crate::execution::peer::phones::relay::Action;
+use crate::execution::peer::protocol::{Alert, RemoteSession};
+use trace_peer::agents::AgentEntry;
 
 /// 64 hex digits, the shape `pairing` makes.
 pub const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 /// The right shape, the wrong value.
 pub const WRONG_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+/// The one-use code on show, and the key it's traded for.
+pub const PHONE_CODE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+pub const PHONE_KEY: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 
 #[derive(Default)]
 pub struct FakeBackend {
@@ -17,6 +27,8 @@ pub struct FakeBackend {
     pub calls: Mutex<Vec<String>>,
     /// Set by [`FakeBackend::rotate`]; the server's token is TOKEN until then.
     pub rotated: Mutex<Option<String>>,
+    /// Whether the phone was removed.
+    pub phone_removed: Mutex<bool>,
 }
 
 impl FakeBackend {
@@ -35,12 +47,15 @@ impl FakeBackend {
 }
 
 impl Backend for FakeBackend {
-    fn token(&self) -> Result<String, String> {
-        Ok(self
-            .rotated
-            .lock()
-            .clone()
-            .unwrap_or_else(|| TOKEN.to_string()))
+    fn access(&self, token: &str) -> Result<Access, String> {
+        let current = self.rotated.lock().clone();
+        if pairing::accepts(current.as_deref().unwrap_or(TOKEN), token) {
+            Ok(Access::Computer)
+        } else if token == PHONE_KEY && !*self.phone_removed.lock() {
+            Ok(Access::Phone("phone-1".into()))
+        } else {
+            Err("wrong pairing token".into())
+        }
     }
 
     fn capabilities(&self) -> ServerCapabilities {
@@ -99,6 +114,60 @@ impl Backend for FakeBackend {
 
     fn stop(&self, workspace_id: &str) -> Result<(), String> {
         self.note(format!("stop {workspace_id}"));
+        Ok(())
+    }
+}
+
+impl PhoneBackend for FakeBackend {
+    fn pair_phone(&self, phone: NewPhone) -> Result<String, String> {
+        self.note(format!("pair {} {}", phone.device_id, phone.name));
+        if phone.code == PHONE_CODE {
+            Ok(PHONE_KEY.into())
+        } else {
+            Err("That code has been used.".into())
+        }
+    }
+
+    fn phone_here(&self, id: &str, open: bool) {
+        self.note(format!("here {id} {open}"));
+    }
+
+    fn agents(&self) -> Option<Vec<AgentEntry>> {
+        Some(vec![AgentEntry {
+            workspace_id: "ws1".into(),
+            ..AgentEntry::default()
+        }])
+    }
+
+    fn missed_alerts(&self, since: u64) -> Vec<Alert> {
+        self.note(format!("missed {since}"));
+        Vec::new()
+    }
+
+    fn chat(&self, workspace_id: &str, before: Option<u64>, limit: usize) -> Result<Page, String> {
+        if workspace_id != "ws1" {
+            return Err("No such agent.".into());
+        }
+        let rows: Vec<_> = (1..=5u64)
+            .map(|seq| serde_json::json!({ "id": format!("r{seq}"), "seq": seq }))
+            .collect();
+        Ok(page(
+            &rows,
+            |r| r["seq"].as_u64().unwrap_or(0),
+            before,
+            limit,
+        ))
+    }
+
+    fn chat_info(&self, _workspace_id: &str) -> Option<serde_json::Value> {
+        Some(serde_json::json!({ "busy": true }))
+    }
+
+    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String> {
+        self.note(format!("act {workspace_id} {action:?}"));
+        if action == Action::Stop {
+            return Err("It didn't stop.".into());
+        }
         Ok(())
     }
 }

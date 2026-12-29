@@ -15,18 +15,12 @@ use crate::claude::render_bridge::constant_time_eq;
 use crate::helpers::persist::{self, Style};
 use crate::helpers::trace_dir;
 
-/// What a pairing code starts with, so a pasted line is recognisably one.
-const CODE_PREFIX: &str = "trace-pair:";
+use trace_peer::code::well_formed;
+pub use trace_peer::code::PairingCode;
 
 /// A fresh token: two v4 UUIDs, 244 random bits, as 64 hex digits.
-fn new_token() -> String {
+pub(super) fn new_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
-}
-
-/// Whether `token` has the shape [`new_token`] makes. The length isn't secret,
-/// so checking it before the constant-time compare leaks nothing.
-fn well_formed(token: &str) -> bool {
-    token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 // ---- server side ------------------------------------------------------------
@@ -60,79 +54,6 @@ pub fn rotate_server_token() -> Result<String, String> {
 pub fn accepts(expected: &str, given: &str) -> bool {
     well_formed(given) && constant_time_eq(expected.as_bytes(), given.as_bytes())
 }
-
-// ---- the code that carries it ---------------------------------------------
-
-/// Where a server is and how to get in: `trace-pair:<host>:<port>/<token>`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PairingCode {
-    /// `host:port` on the tailnet.
-    pub address: String,
-    pub token: String,
-}
-
-impl PairingCode {
-    pub fn encode(&self) -> String {
-        format!("{CODE_PREFIX}{}/{}", self.address, self.token)
-    }
-
-    /// Read a pasted code, forgiving the whitespace a copy picks up.
-    pub fn parse(code: &str) -> Result<PairingCode, String> {
-        let bad = || "That isn't a trace pairing code.".to_string();
-        let rest = code.trim().strip_prefix(CODE_PREFIX).ok_or_else(bad)?;
-        let (address, token) = rest.rsplit_once('/').ok_or_else(bad)?;
-        let (host, port) = address.rsplit_once(':').ok_or_else(bad)?;
-        if host.is_empty() || port.parse::<u16>().is_err() || !well_formed(token) {
-            return Err(bad());
-        }
-        if !is_tailnet_host(host) {
-            return Err(OUTSIDE_TAILNET.to_string());
-        }
-        Ok(PairingCode {
-            address: address.to_string(),
-            token: token.to_string(),
-        })
-    }
-}
-
-/// A host a peer's token may be sent to: a Tailscale address, so neither a pasted
-/// code nor a saved peer can send it to a server somewhere else. Any `*.ts.net` name passes, another
-/// tailnet's included: the check is "points at Tailscale", not "is my tailnet".
-pub fn is_tailnet_host(host: &str) -> bool {
-    let host = host
-        .trim_matches(|c| c == '[' || c == ']')
-        .to_ascii_lowercase();
-    if host.ends_with(".ts.net") && host.len() > ".ts.net".len() {
-        return host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
-    }
-    if host.starts_with("fd7a:115c:a1e0:") {
-        return host.bytes().all(|b| b.is_ascii_hexdigit() || b == b':');
-    }
-    // 100.64.0.0/10
-    let mut parts = host.split('.').map(str::parse::<u8>);
-    matches!(
-        (
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next()
-        ),
-        (
-            Some(Ok(100)),
-            Some(Ok(64..=127)),
-            Some(Ok(_)),
-            Some(Ok(_)),
-            None
-        )
-    )
-}
-
-/// What to tell the user when a host fails [`is_tailnet_host`].
-pub const OUTSIDE_TAILNET: &str =
-    "That address is outside your tailnet, so trace won't send it a pairing token.";
 
 // ---- client side ------------------------------------------------------------
 

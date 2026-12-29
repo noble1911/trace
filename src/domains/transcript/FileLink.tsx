@@ -1,6 +1,7 @@
 import { toast } from "@/app/toast";
 import { PopMenu } from "@/components/PopMenu";
 import { editorItems } from "@/domains/agent/editorItems";
+import { useChatView } from "@/domains/agentChat/chatContext";
 import { copyPlain } from "@/ipc/clipboard";
 import { basename } from "@/platform/paths";
 
@@ -16,7 +17,11 @@ interface FileLinkProps {
 // A file a tool read or changed. Clicking offers to open it in an editor or copy
 // its path. It sits beside a tool row's fold toggle, not inside it.
 export function FileLink({ workspaceId, path, root, nameOnly = false }: FileLinkProps) {
+  const { remote } = useChatView();
   const shown = relativeTo(path, root);
+  if (remote) {
+    return <span className="tx-file tx-file-name">{nameOnly ? basename(shown) : shown}</span>;
+  }
   return (
     <span className="tx-file">
       <PopMenu

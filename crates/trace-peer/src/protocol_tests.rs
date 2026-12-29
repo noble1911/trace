@@ -99,7 +99,7 @@ fn a_turn_reads_from_the_agent_turn_payload() {
 
 #[test]
 fn a_welcome_carries_the_servers_capabilities() {
-    use crate::execution::peer::capabilities::{RepoSummary, ServerCapabilities};
+    use crate::capabilities::{RepoSummary, ServerCapabilities};
     let event = Event::Welcome {
         capabilities: ServerCapabilities::new(
             "box",
@@ -125,4 +125,41 @@ fn a_spawn_needs_a_repo_and_agent_but_not_a_prompt() {
             .expect("a spawn without a prompt");
     assert!(matches!(env.request, Request::Spawn { prompt: None, .. }));
     assert!(parse_request(r#"{"type":"spawn","cli":"claude","cols":80,"rows":24}"#).is_err());
+}
+
+#[test]
+fn a_phones_messages_have_the_shape_the_app_reads() {
+    let env = parse_request(
+        r#"{"id":3,"type":"answer","workspaceId":"w","requestId":"r","answer":{"kind":"approval","optionId":"y"}}"#,
+    )
+    .expect("reads");
+    assert!(matches!(&env.request, Request::Answer { answer, .. } if answer["optionId"] == "y"));
+    let alert = Event::Alert(Alert {
+        seq: 9,
+        at: 1,
+        workspace_id: "w".into(),
+        title: "Fix it".into(),
+        needs_you: true,
+        kind: Some(AlertKind::StillRunning),
+        text: "Permission".into(),
+    });
+    let json = serde_json::to_value(&alert).expect("writes");
+    assert_eq!(json["type"], "alert");
+    assert_eq!(json["workspaceId"], "w");
+    assert_eq!(json["needsYou"], true);
+    assert_eq!(json["kind"], "stillRunning");
+    assert_eq!(serde_json::from_value::<Event>(json).expect("reads"), alert);
+    // An alert from an older trace has no kind, and a newer one may have others.
+    let mut older = serde_json::to_value(&alert).expect("writes");
+    older.as_object_mut().expect("an object").remove("kind");
+    let read = |json| match serde_json::from_value::<Event>(json).expect("reads") {
+        Event::Alert(a) => a.kind,
+        other => panic!("not an alert: {other:?}"),
+    };
+    assert_eq!(read(older.clone()), None);
+    older["kind"] = "somethingNew".into();
+    assert_eq!(read(older), Some(AlertKind::Other));
+    // A server that says less than this side knows still reads.
+    let entry: AgentEntry = serde_json::from_str(r#"{"workspaceId":"w"}"#).expect("reads");
+    assert_eq!(entry.title, "");
 }

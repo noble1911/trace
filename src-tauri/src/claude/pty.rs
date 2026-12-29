@@ -147,7 +147,7 @@ pub fn spawn_agent_pty(
     }
     // The positional prompt goes at the very end.
     if let Some(prompt) = prompt.as_deref() {
-        cmd.arg(prompt);
+        cmd.arg(positional(prompt).as_ref());
     }
 
     // Start from a clean env, apply the effective env, skip model-override
@@ -260,4 +260,25 @@ fn run_in_pty(
         },
         pid,
     ))
+}
+
+/// A prompt as a positional argument: one that opens with a dash ("- fix the
+/// login") would be read as a flag, so it goes behind a space, which the TUI trims.
+fn positional(prompt: &str) -> std::borrow::Cow<'_, str> {
+    match prompt.starts_with('-') {
+        true => format!(" {prompt}").into(),
+        false => prompt.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::positional;
+
+    #[test]
+    fn a_prompt_opening_with_a_dash_is_not_a_flag() {
+        assert_eq!(positional("--help me"), " --help me");
+        assert_eq!(positional("/compact"), "/compact");
+        assert_eq!(positional("fix - this"), "fix - this");
+    }
 }

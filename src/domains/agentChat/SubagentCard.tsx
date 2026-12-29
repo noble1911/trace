@@ -19,10 +19,11 @@ import { openAsks, type SubagentThread } from "./subagents";
 
 function CardBody({ item }: { item: ToolItem }) {
   const thread = item.subagent as SubagentThread;
-  const { workspaceId } = useChatView();
+  const { workspaceId, remote } = useChatView();
   const actions = useChatActions();
   const elapsed = useElapsed(thread);
-  const open = () => showSubagentTab(workspaceId, thread.callId);
+  const open = () =>
+    remote ? remote.openSubagent(thread.callId) : showSubagentTab(workspaceId, thread.callId);
   const stop = () =>
     void actions
       .stopSubagent(workspaceId, thread.callId)
@@ -37,7 +38,7 @@ function CardBody({ item }: { item: ToolItem }) {
           type="button"
           className="ac-agent-open"
           onClick={open}
-          title="Show its conversation in its tab"
+          title={remote ? undefined : "Show its conversation in its tab"}
         >
           <I.Sparkles size={14} />
           {thread.agentType && <span className="ac-agent-type">{thread.agentType}</span>}
@@ -56,16 +57,18 @@ function CardBody({ item }: { item: ToolItem }) {
             <I.Chevron size={12} />
           </span>
         </button>
-        <IconButton
-          size="sm"
-          className="ac-agent-beside"
-          onClick={() => openSubagentBeside(workspaceId, thread.callId)}
-          title="Open beside: its conversation in a pane next to the agent's"
-          label="Open beside"
-        >
-          <I.SplitRight size={14} />
-        </IconButton>
-        {running && (
+        {!remote && (
+          <IconButton
+            size="sm"
+            className="ac-agent-beside"
+            onClick={() => openSubagentBeside(workspaceId, thread.callId)}
+            title="Open beside: its conversation in a pane next to the agent's"
+            label="Open beside"
+          >
+            <I.SplitRight size={14} />
+          </IconButton>
+        )}
+        {running && !remote && (
           <button type="button" className="btn ac-agent-stop" onClick={stop}>
             <I.Stop size={14} /> Stop subagent
           </button>

@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { BusyLabel } from "@/components/BusyLabel";
 import { Modal } from "@/components/Modal";
 import { PeersSection } from "@/domains/peers/PeersSection";
+import { MobileSection } from "@/domains/phones/MobileSection";
 import { useTailscaleStore } from "@/domains/tailscale/store";
 import type { TailnetDevice, TailnetState } from "@/ipc/tailscale";
 import { TAILSCALE } from "./tailscale";
@@ -57,6 +58,7 @@ export function TailscaleDialog({ onClose }: { onClose: () => void }) {
         {status && status.state !== "running" && (
           <div className="ig-note">{NEXT_STEP[status.state]}</div>
         )}
+        {running && <MobileSection />}
         {running && <PeersSection />}
         {running && (
           <div className="ig-sub">
