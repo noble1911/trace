@@ -64,6 +64,13 @@
 .mo-composer {
   padding: 4px 8px 8px;
 }
+.mo-stop .inline-confirm {
+  display: flex;
+  padding: 4px 8px 8px;
+}
+.mo-stop .inline-confirm-msg {
+  flex: 1;
+}
 .mo-composer .ac-composer {
   flex-direction: row;
   align-items: flex-end;

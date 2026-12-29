@@ -241,6 +241,12 @@ impl Engine {
         if !asks::is_allowed(&request) {
             return Err("Not something a screen can ask for.".to_string());
         }
+        // An agent that stopped for no clear reason: this says whether the phone asked.
+        match &request {
+            Request::Interrupt { .. } => self.log("Asked an agent to stop its turn".to_string()),
+            Request::Stop { .. } => self.log("Asked an agent to stop".to_string()),
+            _ => {}
+        }
         let line = {
             let running = self.running.lock();
             running

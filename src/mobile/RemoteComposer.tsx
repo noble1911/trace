@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "@/app/toast";
 import { I } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
+import { ConfirmPrompt } from "@/components/InlineConfirm";
 import { Spinner } from "@/components/Spinner";
 import { useComposerFill } from "@/domains/agentChat/composerFill";
 import { useDrafts, useDraftText } from "@/domains/agentChat/drafts";
@@ -21,7 +22,8 @@ interface RemoteComposerProps {
 }
 
 // Writing to an agent. Enter is a new line, as phones do it: the button sends. While the
-// agent works and nothing is typed, the button stops its turn, as the desktop's does.
+// agent works and nothing is typed, the button stops its turn, as the desktop's does, but
+// asks first: it takes Send's place under your thumb the moment a message goes.
 export function RemoteComposer({
   agent,
   isUp,
@@ -33,6 +35,7 @@ export function RemoteComposer({
   const text = useDraftText(key);
   const { setText, clear } = useDrafts.getState();
   const [isSending, setSending] = useState(false);
+  const [isStopAsked, setStopAsked] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fill = useComposerFill((s) => s.pending[key]);
 
@@ -43,6 +46,11 @@ export function RemoteComposer({
     if (taken) setText(key, taken);
     inputRef.current?.focus();
   }, [fill, key, setText]);
+
+  // A question about one turn doesn't carry over to the next.
+  useEffect(() => {
+    if (!isWorking) setStopAsked(false);
+  }, [isWorking]);
 
   // As tall as what's typed; its CSS stops it taking the whole screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: sized again whenever the text changes
@@ -82,6 +90,19 @@ export function RemoteComposer({
   const stops = isWorking && !text.trim();
   return (
     <div className="ac-composer-wrap mo-composer">
+      {isStopAsked && isWorking && (
+        <div className="mo-stop">
+          <ConfirmPrompt
+            message="Stop what it's doing?"
+            confirmLabel="Stop"
+            onCancel={() => setStopAsked(false)}
+            onConfirm={() => {
+              setStopAsked(false);
+              void askAgent(agent, "interrupt");
+            }}
+          />
+        </div>
+      )}
       <div className="ac-composer">
         <textarea
           ref={inputRef}
@@ -96,9 +117,9 @@ export function RemoteComposer({
         {stops ? (
           <IconButton
             className="primary ac-send"
-            label="Stop its turn"
+            label="Stop its turn…"
             disabled={!isUp}
-            onClick={() => void askAgent(agent, "interrupt")}
+            onClick={() => setStopAsked(true)}
           >
             <I.Stop size={14} />
           </IconButton>
