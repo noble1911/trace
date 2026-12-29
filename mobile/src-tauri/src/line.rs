@@ -41,7 +41,7 @@ pub trait Sink {
     fn alert(&self, alert: Alert);
     /// These agents aren't waiting on anyone now: take down what was shown about them.
     fn settled(&self, workspace_ids: &[String]);
-    /// Part of a conversation a screen has open.
+    /// Part of a conversation or terminal a screen has open.
     fn chat(&self, event: &Event);
 }
 
@@ -111,7 +111,7 @@ fn follow(link: &mut dyn Link, sink: &dyn Sink, asks: &Asks, wake: &Wake) -> Str
             continue;
         }
         // Rows before the answer they came with, so a screen told its chat is open has it.
-        if matches!(event, Event::Chat { .. } | Event::ChatInfo { .. }) {
+        if is_shown(&event) {
             sink.chat(&event);
         }
         asks.settle(&event);
@@ -122,6 +122,19 @@ fn follow(link: &mut dyn Link, sink: &dyn Sink, asks: &Asks, wake: &Wake) -> Str
         }
     }
     "Stopped.".to_string()
+}
+
+/// Whether an event is for whichever screen has its agent open.
+fn is_shown(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Chat { .. }
+            | Event::ChatInfo { .. }
+            | Event::Transcript { .. }
+            | Event::Attached { .. }
+            | Event::Screen { .. }
+            | Event::Output { .. }
+    )
 }
 
 #[cfg(test)]

@@ -8,6 +8,8 @@ import { useComposerFill } from "@/domains/agentChat/composerFill";
 import { useDrafts, useDraftText } from "@/domains/agentChat/drafts";
 import { type AgentRef, mobileAsk } from "@/ipc/mobile";
 import { askAgent } from "./actions";
+import { PhotoButton, PhotoStrip } from "./PhotoStrip";
+import { base64Of, removePhotos, usePhotos } from "./photos";
 import { agentKey } from "./store";
 
 interface RemoteComposerProps {
@@ -19,6 +21,10 @@ interface RemoteComposerProps {
   isWorking: boolean;
   /** It's waiting for an answer rather than a message. */
   isAsking: boolean;
+  /** Photos can go with a message: it's a chat, not a terminal. */
+  takesPhotos?: boolean;
+  /** What the empty box says when a message can go. */
+  hint?: string;
 }
 
 // Writing to an agent. Enter is a new line, as phones do it: the button sends. While the
@@ -30,9 +36,12 @@ export function RemoteComposer({
   isStopped,
   isWorking,
   isAsking,
+  takesPhotos = false,
+  hint = "Message",
 }: RemoteComposerProps) {
   const key = agentKey(agent);
   const text = useDraftText(key);
+  const { photos, preparing } = usePhotos(key);
   const { setText, clear } = useDrafts.getState();
   const [isSending, setSending] = useState(false);
   const [isStopAsked, setStopAsked] = useState(false);
@@ -61,19 +70,31 @@ export function RemoteComposer({
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
 
+  const hasSomething = text.trim() !== "" || photos.length > 0 || preparing > 0;
+  const canSend = hasSomething && preparing === 0 && !isSending;
   const send = async () => {
     const message = text.trim();
-    if (!message || isSending) return;
+    if (!canSend) return;
     setSending(true);
+    const { address, workspaceId } = agent;
+    const ids = photos.map((p) => p.id);
     try {
-      await mobileAsk(agent.address, {
+      // Each on its own, since one message can only be so big, and in turn, so a slow
+      // connection still has room for the rest.
+      for (const photo of photos) {
+        const data = base64Of(photo);
+        await mobileAsk(address, { type: "photo", workspaceId, photoId: photo.id, data });
+      }
+      await mobileAsk(address, {
         type: "send",
-        workspaceId: agent.workspaceId,
+        workspaceId,
         text: message,
+        ...(ids.length > 0 && { photos: ids }),
       });
       clear(key);
+      removePhotos(key, ids);
     } catch (e) {
-      // What was typed stays, to send again.
+      // What was typed stays, photos and all, to send again.
       toast.error(String(e));
     } finally {
       setSending(false);
@@ -86,8 +107,8 @@ export function RemoteComposer({
       ? "Message to start it"
       : isAsking
         ? "Answer above, or write something else"
-        : "Message";
-  const stops = isWorking && !text.trim();
+        : hint;
+  const stops = isWorking && !hasSomething;
   return (
     <div className="ac-composer-wrap mo-composer">
       {isStopAsked && isWorking && (
@@ -104,6 +125,8 @@ export function RemoteComposer({
         </div>
       )}
       <div className="ac-composer">
+        {takesPhotos && <PhotoStrip of={key} isSending={isSending} />}
+        {takesPhotos && <PhotoButton of={key} isSending={isSending} />}
         <textarea
           ref={inputRef}
           className="ac-input"
@@ -127,7 +150,7 @@ export function RemoteComposer({
           <IconButton
             className="primary ac-send"
             label={isSending ? "Sending" : isStopped ? "Start and send" : "Send"}
-            disabled={!isUp || isSending || !text.trim()}
+            disabled={!isUp || !canSend}
             // The keyboard stays up: tapping the button mustn't take focus from the text.
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => void send()}

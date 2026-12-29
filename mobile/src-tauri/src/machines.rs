@@ -9,6 +9,10 @@ use trace_peer::code::PhoneCode;
 use trace_peer::connect::{pair_phone, Peer};
 use trace_peer::link::Connector;
 
+/// How much newer a time has to be to be worth saving while a machine is connected, in ms.
+/// It's heard from twice a minute, and nobody minds a few minutes a day later.
+const SEEN_EVERY: u64 = 600_000;
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Machine {
     /// Its address: one trace serves at one address, so pairing again replaces it.
@@ -18,9 +22,23 @@ pub struct Machine {
     /// The number of the last alert it sent that was shown.
     #[serde(default)]
     pub last_alert: u64,
+    /// When it was last heard from, unix ms: up to `SEEN_EVERY` old while it's connected.
+    #[serde(default)]
+    pub last_seen: Option<u64>,
 }
 
 impl Machine {
+    /// It was heard from at `at`. Whether that's worth saving: always once it has gone.
+    pub fn seen(&mut self, at: u64, is_gone: bool) -> bool {
+        let is_old = self.last_seen.is_none_or(|last| at >= last + SEEN_EVERY);
+        let is_new = self.last_seen != Some(at);
+        if is_old || (is_gone && is_new) {
+            self.last_seen = Some(at);
+            return true;
+        }
+        false
+    }
+
     pub fn peer(&self) -> Peer {
         Peer {
             id: self.address.clone(),
@@ -77,6 +95,7 @@ fn machine(address: String, token: String) -> Machine {
         address,
         token,
         last_alert: 0,
+        last_seen: None,
     }
 }
 

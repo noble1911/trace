@@ -75,6 +75,7 @@ export function RemoteChat({ agent, isUp, isStopped }: RemoteChatProps) {
             isStopped={isStopped}
             isWorking={isWorking}
             isAsking={isAsking}
+            takesPhotos
           />
         </div>
       </ChatViewContext.Provider>

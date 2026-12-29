@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.fragment.app.FragmentActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -19,8 +20,13 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 @InvokeArg
-class HoldArgs {
+class OnArgs {
   var on: Boolean = false
+}
+
+@InvokeArg
+class ProveArgs {
+  var title: String = "trace"
 }
 
 /**
@@ -33,7 +39,7 @@ class TracePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun holdAwake(invoke: Invoke) {
-    val on = invoke.parseArgs(HoldArgs::class.java).on
+    val on = invoke.parseArgs(OnArgs::class.java).on
     attempt(invoke) { LinkService.setHoldAwake(context, on) }
   }
 
@@ -73,6 +79,31 @@ class TracePlugin(private val activity: Activity) : Plugin(activity) {
         )
       )
     }
+  }
+
+  /** Ask for the phone's own fingerprint, face or PIN. Answers when it's passed or cancelled. */
+  @Command
+  fun prove(invoke: Invoke) {
+    val title = invoke.parseArgs(ProveArgs::class.java).title
+    activity.runOnUiThread {
+      try {
+        Proof.ask(activity as FragmentActivity, title, invoke)
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: e.javaClass.simpleName)
+      }
+    }
+  }
+
+  @Command
+  fun hide(invoke: Invoke) {
+    val on = invoke.parseArgs(OnArgs::class.java).on
+    activity.runOnUiThread { attempt(invoke) { Proof.hide(activity.window, on) } }
+  }
+
+  /** Put the app away, still running and connected. */
+  @Command
+  fun leave(invoke: Invoke) {
+    activity.runOnUiThread { attempt(invoke) { activity.moveTaskToBack(true) } }
   }
 
   private fun attempt(invoke: Invoke, action: () -> Unit) {

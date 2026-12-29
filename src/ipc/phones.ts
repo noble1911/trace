@@ -55,19 +55,38 @@ export interface PhoneAgent {
   ask: PhoneAsk | null;
   lastMessage: string | null;
   update: string | null;
+  // An older trace doesn't send these.
+  /** A ticket's status on its own board. */
+  status?: string | null;
+  /** Its subagents still going. */
+  subagents?: number;
+  /** "PR #42", with how it ended once it has. */
+  pr?: string | null;
 }
 
 /** Something a phone asked this window to do (`phones::relay::Action`). */
 export type PhoneAction =
-  | { kind: "send"; text: string }
+  /** `attachments`: photos it sent, saved on this computer. */
+  | { kind: "send"; text: string; attachments: string[] }
   | { kind: "answer"; requestId: string; answer: Answer }
   | { kind: "choose"; askId: string; choice: string }
   | { kind: "interrupt" }
   | { kind: "start" }
-  | { kind: "stop" };
+  | { kind: "stop" }
+  // About no agent in particular (`workspaceId` is empty). Answered with `phoneBoards.ts`.
+  | { kind: "places" }
+  | { kind: "newSession"; repo: string | null; agent: string | null; prompt: string }
+  | { kind: "boards" }
+  | { kind: "board"; board: string }
+  | { kind: "card"; board: string; key: string }
+  | { kind: "moveCard"; board: string; key: string; column: string }
+  | { kind: "startCard"; board: string; key: string; repo: string | null }
+  | { kind: "addCard"; board: string; column: string; title: string; detail: string };
 
 export interface AskedByPhone {
   id: string;
+  /** Its name, for the activity log. */
+  phone: string;
   workspaceId: string;
   action: PhoneAction;
 }
@@ -114,8 +133,9 @@ export function phoneAlert(
   return invoke("phone_alert", { workspaceId, title, kind, text });
 }
 
-export function phoneActionResult(id: string, error: string | null): Promise<void> {
-  return invoke("phone_action_result", { id, error });
+/** How it went, with what was asked for if that was something to read. */
+export function phoneActionResult(id: string, error: string | null, data?: unknown): Promise<void> {
+  return invoke("phone_action_result", { id, error, data: data ?? null });
 }
 
 /** A phone paired, connected, left or was removed. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Ask, LiveInfo } from "@/domains/live/types";
 import type { ScratchSession } from "@/domains/sessions/types";
-import { askId, buildRoster, type RosterInput } from "./roster.ts";
+import { askId, buildRoster, prWords, type RosterInput } from "./roster.ts";
 
 const session = (id: string, more: Partial<ScratchSession> = {}): ScratchSession => ({
   id,
@@ -48,10 +48,29 @@ const input = (more: Partial<RosterInput> = {}): RosterInput => ({
   scheduledTitle: (id) => (id.startsWith("sched:") ? "Nightly" : null),
   transportOf: () => "terminal",
   choicesFor: (a) => (a ? [{ label: "Allow once", keys: [] }] : []),
+  statusOf: () => null,
+  subagentsOf: () => 0,
+  prOf: () => null,
   ...more,
 });
 
 describe("a phone's list of agents", () => {
+  it("has a ticket's status, and any agent's subagents and pull request", () => {
+    const [a, t] = buildRoster(
+      input({
+        sessions: [session("a")],
+        info: { "PM-1": live() },
+        tickets: { "PM-1": "Export" },
+        statusOf: () => "In progress",
+        subagentsOf: (id) => (id === "a" ? 2 : 0),
+        prOf: (id) => (id === "a" ? { number: "42", url: "", state: "merged", title: "" } : null),
+      })
+    );
+    assert.deepEqual([a.status, a.subagents, a.pr], [null, 2, "PR #42 merged"]);
+    assert.deepEqual([t.status, t.subagents, t.pr], ["In progress", 0, null]);
+    assert.equal(prWords({ number: "7", url: "", state: "open", title: "" }), "PR #7");
+  });
+
   it("has every session's agents, running or not, and none from the recycle bin", () => {
     const rows = buildRoster(
       input({

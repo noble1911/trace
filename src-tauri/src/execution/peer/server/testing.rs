@@ -2,12 +2,14 @@
 
 use parking_lot::Mutex;
 
+use crate::claude::transcript::{TranscriptItem, TranscriptPage};
 use crate::execution::peer::backend::{
     Access, Backend, NewPhone, PhoneBackend, Replay, SpawnRequest,
 };
 use crate::execution::peer::capabilities::{RepoSummary, ServerCapabilities};
 use crate::execution::peer::pairing;
 use crate::execution::peer::phones::chat::{page, Page};
+use crate::execution::peer::phones::photos::Photo;
 use crate::execution::peer::phones::relay::Action;
 use crate::execution::peer::protocol::{Alert, RemoteSession};
 use trace_peer::agents::AgentEntry;
@@ -29,12 +31,22 @@ pub struct FakeBackend {
     pub rotated: Mutex<Option<String>>,
     /// Whether the phone was removed.
     pub phone_removed: Mutex<bool>,
+    /// ws1's conversation: which one it is, and what's been said.
+    pub said: Mutex<(String, Vec<TranscriptItem>)>,
 }
 
 impl FakeBackend {
     /// As `peer_rotate_token` does: from now on the token is another one.
     pub fn rotate(&self) {
         *self.rotated.lock() = Some(WRONG_TOKEN.to_string());
+    }
+
+    /// Say something in ws1's conversation.
+    pub fn say(&self, id: &str) {
+        self.said.lock().1.push(TranscriptItem::Notice {
+            id: id.into(),
+            text: String::new(),
+        });
     }
 
     fn note(&self, line: String) {
@@ -163,11 +175,45 @@ impl PhoneBackend for FakeBackend {
         Some(serde_json::json!({ "busy": true }))
     }
 
-    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String> {
-        self.note(format!("act {workspace_id} {action:?}"));
+    fn transcript(
+        &self,
+        _workspace_id: &str,
+        session: Option<&str>,
+        offset: u64,
+    ) -> Result<Option<TranscriptPage>, String> {
+        let (name, items) = self.said.lock().clone();
+        if items.is_empty() {
+            return Ok(None);
+        }
+        let reset = session != Some(&name);
+        let from = if reset { 0 } else { offset as usize };
+        Ok(Some(TranscriptPage {
+            session_id: name,
+            offset: items.len() as u64,
+            reset,
+            items: items[from..].to_vec(),
+        }))
+    }
+
+    fn save_photo(&self, photo: &Photo, n: usize) -> Result<String, String> {
+        self.note(format!("save {n} {}", photo.extension));
+        Ok(format!("/photo-{n}"))
+    }
+
+    fn typed(&self, phone: &str, workspace_id: &str) {
+        self.note(format!("typed {phone} {workspace_id}"));
+    }
+
+    fn act(
+        &self,
+        phone: &str,
+        workspace_id: &str,
+        action: Action,
+    ) -> Result<serde_json::Value, String> {
+        self.note(format!("act {phone} {workspace_id} {action:?}"));
         if action == Action::Stop {
             return Err("It didn't stop.".into());
         }
-        Ok(())
+        Ok(serde_json::Value::Null)
     }
 }

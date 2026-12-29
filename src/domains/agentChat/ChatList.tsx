@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useChatView } from "./chatContext";
 import { useFollowScroll } from "./hooks/useFollowScroll";
 import { LatestButton } from "./LatestButton";
+import { OlderButton } from "./OlderButton";
 import type { ChatTurn } from "./projection";
 import { WorkingRow } from "./TurnBits";
 import { TurnView } from "./TurnView";
@@ -56,21 +57,6 @@ export function ChatList({ turns, working, since, subagents, onOlder }: ChatList
     });
   };
 
-  // The same for older rows, which push down what you were reading as they arrive.
-  const [fetching, setFetching] = useState(false);
-  const fetchOlder = (older: () => Promise<void>) => {
-    const el = scrollRef.current;
-    const fromBottom = el ? el.scrollHeight - el.scrollTop : 0;
-    setFetching(true);
-    void older().finally(() => {
-      setFetching(false);
-      setLimit((l) => l + PAGE);
-      requestAnimationFrame(() => {
-        if (el) el.scrollTop = el.scrollHeight - fromBottom;
-      });
-    });
-  };
-
   return (
     <div className="tx-wrap">
       <div className="tx-scroll ac-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={-1}>
@@ -81,14 +67,10 @@ export function ChatList({ turns, working, since, subagents, onOlder }: ChatList
             </button>
           )}
           {hidden === 0 && onOlder && (
-            <button
-              type="button"
-              className="btn ghost ac-earlier"
-              disabled={fetching}
-              onClick={() => fetchOlder(onOlder)}
-            >
-              {fetching ? "Loading…" : "Show earlier"}
-            </button>
+            <OlderButton
+              scrollRef={scrollRef}
+              onOlder={() => onOlder().finally(() => setLimit((l) => l + PAGE))}
+            />
           )}
           {shown.map((turn) => (
             <TurnView key={turn.id} turn={turn} />

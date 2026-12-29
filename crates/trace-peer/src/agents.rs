@@ -36,6 +36,12 @@ pub struct AgentEntry {
     pub last_message: Option<String>,
     /// What it last told the user it was doing.
     pub update: Option<String>,
+    /// A ticket's status on its own board: "In progress".
+    pub status: Option<String>,
+    /// Its subagents still going.
+    pub subagents: u32,
+    /// The pull request it raised: "PR #42", with how it ended once it has.
+    pub pr: Option<String>,
 }
 
 /// What a waiting agent asks.

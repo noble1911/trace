@@ -28,6 +28,8 @@ pub struct MachineView {
     /// Whether it has said since it was paired or this process started.
     pub is_listed: bool,
     pub heard_at: Option<u64>,
+    /// The same, kept from before this process started.
+    pub last_seen: Option<u64>,
     pub longest_silence: u64,
     pub drops: u32,
 }
@@ -42,6 +44,7 @@ impl MachineView {
             agents: Vec::new(),
             is_listed: false,
             heard_at: None,
+            last_seen: None,
             longest_silence: 0,
             drops: 0,
         }
@@ -113,9 +116,76 @@ impl AgentRef {
     }
 }
 
+/// The agent whose alert was tapped, until the screens have got to it. The app comes back
+/// showing whatever it was left on, which nobody has read on the way past.
+#[derive(Default)]
+pub struct Tapped {
+    agent: Option<AgentRef>,
+    /// The screens have been told.
+    is_told: bool,
+}
+
+impl Tapped {
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn new(agent: Option<AgentRef>) -> Self {
+        Tapped {
+            agent,
+            is_told: false,
+        }
+    }
+
+    /// The agent, the first time it's asked for.
+    pub fn tell(&mut self) -> Option<AgentRef> {
+        if std::mem::replace(&mut self.is_told, true) {
+            return None;
+        }
+        self.agent.clone()
+    }
+
+    /// The screens show `agent`, or are out of sight (None). Whether it's there to be read.
+    pub fn look(&mut self, agent: Option<&AgentRef>) -> bool {
+        let is_passing = agent.is_some() && self.agent.is_some() && self.agent.as_ref() != agent;
+        if self.is_told && !is_passing {
+            self.agent = None;
+        }
+        agent.is_some() && !is_passing
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_passed_on_the_way_to_a_tapped_one_is_not_read() {
+        let agent = |id: &str| AgentRef {
+            address: "100.64.0.1:47821".into(),
+            workspace_id: id.into(),
+        };
+        let (left, tapped) = (agent("left"), agent("tapped"));
+        let mut t = Tapped::new(Some(tapped.clone()));
+        // Before the screens are told, and after, until they get there.
+        assert!(!t.look(Some(&left)));
+        assert_eq!(t.tell(), Some(tapped.clone()));
+        assert_eq!(t.tell(), None);
+        assert!(!t.look(Some(&left)));
+        assert!(t.look(Some(&tapped)));
+        // From then on, going back to the other one reads it.
+        assert!(t.look(Some(&left)));
+    }
+
+    #[test]
+    fn going_out_of_sight_forgets_a_tap_the_screens_were_told_of() {
+        let agent = |id: &str| AgentRef {
+            address: "a".into(),
+            workspace_id: id.into(),
+        };
+        let mut t = Tapped::new(Some(agent("gone")));
+        assert!(!t.look(None));
+        assert_eq!(t.tell(), Some(agent("gone")), "behind the lock it's kept");
+        t.look(None);
+        assert!(t.look(Some(&agent("left"))));
+    }
 
     #[test]
     fn an_alert_names_its_agent_both_ways() {

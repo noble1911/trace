@@ -258,3 +258,18 @@ fn a_terminal_shell_is_not_served_in_any_request() {
     }
     assert!(backend.calls().is_empty(), "the backend must not be asked");
 }
+
+#[test]
+fn a_computer_cannot_read_a_transcript() {
+    let (mut h, backend, _) = handler();
+    backend.say("a");
+    let out = ask(
+        &mut h,
+        Request::OpenTranscript {
+            workspace_id: "ws1".into(),
+            limit: 5,
+        },
+    );
+    assert!(matches!(&out[..], [Event::Error { id: Some(7), .. }]));
+    assert!(h.due().is_empty());
+}

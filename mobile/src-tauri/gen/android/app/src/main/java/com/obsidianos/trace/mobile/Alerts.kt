@@ -53,6 +53,9 @@ object Alerts {
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setAutoCancel(true)
         .setContentIntent(LinkService.openApp(context, key))
+        // Each on its own: Android bundles ungrouped ones, and a tap on a bundle doesn't say
+        // which agent was meant.
+        .setGroup(key)
         .build()
     try {
       manager.notify(key, AGENT_ID, notification)

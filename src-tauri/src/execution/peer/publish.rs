@@ -27,6 +27,18 @@ pub fn output(app: &AppHandle, workspace_id: &str, seq: u64, data: &str) {
     });
 }
 
+/// A terminal is another size, or a new run began on it (`fresh`).
+pub fn screen(state: &AppState, workspace_id: &str, cols: u16, rows: u16, fresh: bool) {
+    if !state.peer_hub.is_idle() {
+        state.peer_hub.publish(&Event::Screen {
+            workspace_id: workspace_id.to_string(),
+            cols,
+            rows,
+            fresh,
+        });
+    }
+}
+
 pub fn run_state(app: &AppHandle, workspace_id: &str, running: bool, exited: bool) {
     send(app, || Event::RunState {
         workspace_id: workspace_id.to_string(),

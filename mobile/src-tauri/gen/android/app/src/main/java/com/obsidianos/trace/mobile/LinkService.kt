@@ -84,6 +84,8 @@ class LinkService : Service() {
       .setContentText(text)
       .setOngoing(true)
       .setContentIntent(openApp(this))
+      // Never bundled with an agent's alert (see Alerts.raise).
+      .setGroup(Alerts.LINK)
       .build()
   }
 

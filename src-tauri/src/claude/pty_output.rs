@@ -47,6 +47,7 @@ pub fn begin_run(app: &AppHandle, workspace_id: &str, cols: u16, rows: u16) {
                 rows,
             },
         );
+        crate::execution::peer::publish::screen(&state, workspace_id, cols, rows, true);
     }
 }
 

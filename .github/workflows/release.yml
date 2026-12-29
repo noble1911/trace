@@ -14,11 +14,17 @@ name: Release
 #      releases/latest/download/latest.json, so that upload IS the update
 #      rollout. If any OS fails there's no manifest, and nobody is offered the
 #      release until a re-run succeeds.
+#   4. Beside those, `android` builds the phone app's APK. The manifest doesn't
+#      wait for it, so it can't hold up or stop the desktop's release.
 #
 # Required repo secrets for the in-app update path (same key pair as
 # claude-orchestrator): TAURI_SIGNING_PRIVATE_KEY,
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Without them the workflow still uploads
 # the installers, just no updater assets.
+#
+# For the APK: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD (mobile/scripts/make-signing-key.sh makes and adds them).
+# Without them there's no APK, and the rest goes ahead.
 
 on:
   release:
@@ -260,6 +266,81 @@ jobs:
           name: updater-windows
           path: fragments/windows.json
           if-no-files-found: ignore
+
+  # Whether the APK can be signed: an `if` on a job can't read secrets itself.
+  android-key:
+    name: Look for the Android signing key
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+    steps:
+      - id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          case "$KEYSTORE $KEYSTORE_PASSWORD $KEY_ALIAS $KEY_PASSWORD" in
+            "true true true true") echo "present=true" >> "$GITHUB_OUTPUT" ;;
+            *true*)
+              echo "::error::Only some of the ANDROID_* signing secrets are set."
+              exit 1
+              ;;
+            *) echo "::warning::No Android signing secrets, so this release has no APK." ;;
+          esac
+
+  # Never in `manifest`'s needs: the phone app mustn't hold up the desktop's updates.
+  android:
+    name: Build Android release
+    needs: android-key
+    if: needs.android-key.outputs.present == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag || github.ref }}
+          persist-credentials: false
+
+      - name: Prepare
+        uses: ./.github/actions/android-setup
+
+      - name: Build the APK, unsigned
+        run: |
+          set -euo pipefail
+          export TRACE_MOBILE_VERSION="${RELEASE_TAG#v}"
+          bash mobile/scripts/build-android.sh release aarch64
+          bash mobile/scripts/check-apk.sh \
+            mobile/src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk \
+            "$TRACE_MOBILE_VERSION"
+
+      # The only step that sees the key, once nothing else is left to run.
+      - name: Sign it
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/trace-android.p12"
+          trap 'rm -f "$ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE"
+          mkdir -p release-assets
+          bash mobile/scripts/sign-apk.sh \
+            mobile/src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk \
+            "release-assets/trace-${RELEASE_TAG}-android.apk"
+
+      - name: Upload the APK to the release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          fail_on_unmatched_files: true
+          files: release-assets/trace-${{ env.RELEASE_TAG }}-android.apk
 
   manifest:
     name: Publish latest.json

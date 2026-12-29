@@ -41,12 +41,14 @@ interface NoticeProps {
   text: string;
   action?: string;
   onAction?: () => void;
+  /** Good to know, rather than something wrong. */
+  isNews?: boolean;
 }
 
-function Notice({ text, action, onAction }: NoticeProps) {
+export function Notice({ text, action, onAction, isNews = false }: NoticeProps) {
   return (
     <div className="mo-notice" role="status">
-      <I.Alert size={14} />
+      {isNews ? <I.Download size={14} /> : <I.Alert size={14} />}
       <span className="mo-grow">{text}</span>
       {action && (
         <button type="button" className="btn sm" onClick={onAction}>

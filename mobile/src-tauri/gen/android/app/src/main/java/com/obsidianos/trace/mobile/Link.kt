@@ -35,6 +35,17 @@ object Link {
   /** The alert named `key` was tapped: show its agent. */
   @JvmStatic external fun opened(key: String)
 
+  // The app's window, for the lock (`lock.rs`). `at` is [Proof.now].
+
+  /** It was opened afresh, so it's locked. */
+  @JvmStatic external fun windowOpened()
+
+  /** It's out of sight. */
+  @JvmStatic external fun windowLeft(at: Long)
+
+  /** It's in sight. Says whether to keep it out of recent apps. */
+  @JvmStatic external fun windowShown(at: Long, hasScreenLock: Boolean): Boolean
+
   // Called from Rust, on its own threads.
 
   /** Stay running with this in the permanent notification, or null to stop needing to. */

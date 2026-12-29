@@ -23,6 +23,9 @@ parking_lot = "0.12"
 tauri-plugin-clipboard-manager = "~2.3.2"
 tauri-plugin-opener = "2"
 uuid = { version = "1", features = ["v4"] }
+# Asking GitHub whether there's a newer release (`newer.rs`).
+semver = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The pairing code's QR

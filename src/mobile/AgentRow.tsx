@@ -2,7 +2,6 @@ import { StatusLight } from "@/components/StatusLight";
 import { ageLabel } from "@/domains/live/light";
 import type { AgentLight } from "@/domains/live/types";
 import type { PhoneAgent } from "@/ipc/phones";
-import { lineOf } from "./agentList";
 
 const LIGHTS: readonly string[] = ["attention", "working", "ready", "stopped"];
 
@@ -24,24 +23,38 @@ interface AgentRowProps {
   onOpen: () => void;
 }
 
-/** One agent in the list: its name, what state it's in, and the line worth reading. */
+/** One agent in the list: its name, what it's doing or asks, and for how long. */
 export function AgentRow({ agent, now, onOpen }: AgentRowProps) {
   const light = lightOf(agent);
-  const line = lineOf(agent);
-  const age = agent.since && light !== "stopped" ? ageLabel(agent.since, now) : undefined;
+  const ask = light === "attention" ? agent.ask?.label : undefined;
+  const update = light === "working" && agent.update?.replace(/\s+/g, " ").trim();
+  const key = agent.kind === "ticket" && agent.title !== agent.workspaceId && agent.workspaceId;
+  // Nearly all of them are Claude, so only another agent is worth the room.
+  const subagents = agent.subagents ?? 0;
+  const doing =
+    light === "working" && subagents > 0
+      ? `${subagents} ${subagents === 1 ? "subagent" : "subagents"}`
+      : undefined;
+  const facts = [
+    agent.pr,
+    agent.status,
+    agent.kind === "scheduled" && "Scheduled",
+    agent.repo,
+    agent.agent !== "Claude" && agent.agent,
+  ].filter(Boolean);
   return (
     <button type="button" className={`mo-agent ${light}`} onClick={onOpen}>
-      <span className="mo-agent-top">
-        <span className="mo-agent-title">{agent.title}</span>
-        <StatusLight
-          light={light}
-          variant="word"
-          label={light === "attention" ? agent.ask?.label : undefined}
-          age={age}
-        />
+      <StatusLight light={light} />
+      <span className="mo-agent-text">
+        <span className="mo-agent-title">{[key, agent.title].filter(Boolean).join(" ")}</span>
+        <span className="mo-agent-facts">
+          {update || <StatusLight light={light} variant="word" label={ask ?? doing} dotless />}
+          {facts.map((fact) => ` · ${fact}`)}
+        </span>
       </span>
-      {line && <span className="mo-agent-line">{line}</span>}
-      <span className="mo-agent-facts">{factsOf(agent)}</span>
+      {agent.since !== null && light !== "stopped" && (
+        <span className="mo-agent-age">{ageLabel(agent.since, now)}</span>
+      )}
     </button>
   );
 }

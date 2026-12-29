@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useMemo } from "react";
 import { ChatMarkdown } from "@/domains/agentChat/ChatMarkdown";
-import { ChatViewContext } from "@/domains/agentChat/chatContext";
+import { ChatViewContext, useChatView } from "@/domains/agentChat/chatContext";
 import { useFollowScroll } from "@/domains/agentChat/hooks/useFollowScroll";
 import { LatestButton } from "@/domains/agentChat/LatestButton";
+import { OlderButton } from "@/domains/agentChat/OlderButton";
 import { TurnEnd, WorkingRow } from "@/domains/agentChat/TurnBits";
 import type { TranscriptItem } from "@/ipc/transcript";
 import { type Block, toBlocks, turnStartedAt } from "./blocks";
@@ -18,15 +19,28 @@ interface TranscriptListProps {
   working: boolean;
   /** A quiet line after the last message. */
   foot?: ReactNode;
+  /** Fetch items older than the first held, where they arrive in pages (the phone). */
+  onOlder?: () => Promise<void>;
 }
 
 // A conversation read from Claude Code's own file, laid out as the chat is: an
 // agent's Transcript view and a scheduled run's Conversation. Mounted once there is
 // something to show, so the scroller exists when the follow-scroll hook and the jump
 // button measure it.
-export function TranscriptList({ workspaceId, items, root, working, foot }: TranscriptListProps) {
+export function TranscriptList({
+  workspaceId,
+  items,
+  root,
+  working,
+  foot,
+  onOlder,
+}: TranscriptListProps) {
+  const { remote } = useChatView();
   const blocks = useMemo(() => toBlocks(items), [items]);
-  const view = useMemo(() => ({ workspaceId, root, expandAll: false }), [workspaceId, root]);
+  const view = useMemo(
+    () => ({ workspaceId, root, expandAll: false, remote }),
+    [workspaceId, root, remote]
+  );
   // Follows new blocks (and the Working line coming and going) while at the bottom.
   const { scrollRef, following, onScroll, jumpToLatest } = useFollowScroll(blocks, working);
 
@@ -42,6 +56,7 @@ export function TranscriptList({ workspaceId, items, root, working, foot }: Tran
       <div className="tx-wrap">
         <div className="tx-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={-1}>
           <div className="tx-col">
+            {onOlder && <OlderButton scrollRef={scrollRef} onOlder={onOlder} />}
             {blocks.map((block, i) => (
               <BlockView
                 key={blockKey(block)}

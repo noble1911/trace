@@ -1,4 +1,5 @@
 import { toast } from "@/app/toast";
+import { fromPhone } from "@/domains/activity/phone";
 import { activity } from "@/domains/activity/store";
 import type { ActivityActor } from "@/domains/activity/types";
 import { syncChatActivity } from "@/domains/agentChat/liveBridge";
@@ -91,6 +92,8 @@ interface LaunchOptions {
   host?: RunsOn;
   /** Who started it, for the activity log (default: the user). */
   actor?: ActivityActor;
+  /** The paired phone the user started it from, for the activity log. */
+  phone?: string;
   /** Who started it, for Fleet's "by …": an agent's start_agent names the agent.
    *  Unset, it follows `actor` (the orchestrator, else you). */
   createdBy?: CreatedBy;
@@ -117,6 +120,7 @@ export async function launchIssueAgent(
     prompt,
     message,
     actor,
+    phone,
     createdBy,
     transport,
     host,
@@ -193,5 +197,6 @@ export async function launchIssueAgent(
     actor,
     issueKey,
     title: `started ${agentLabel(chosen, chosenProvider)}`,
+    data: fromPhone(phone),
   });
 }

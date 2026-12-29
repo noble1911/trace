@@ -8,6 +8,7 @@ use std::sync::Arc;
 use base64::Engine;
 
 use crate::execution::peer::backend::{is_served, Backend, Requester, SpawnRequest};
+use crate::execution::peer::phones::screen;
 use crate::execution::peer::protocol::{Envelope, Event, Request};
 
 use super::phone::PhoneView;
@@ -45,7 +46,10 @@ fn workspace_of(request: &Request) -> Option<&str> {
         | Request::Resize { workspace_id, .. }
         | Request::OpenChat { workspace_id, .. }
         | Request::ChatBefore { workspace_id, .. }
+        | Request::OpenTranscript { workspace_id, .. }
+        | Request::TranscriptBefore { workspace_id, .. }
         | Request::Send { workspace_id, .. }
+        | Request::Photo { workspace_id, .. }
         | Request::Answer { workspace_id, .. }
         | Request::Choose { workspace_id, .. }
         | Request::Interrupt { workspace_id }
@@ -66,9 +70,9 @@ impl Handler {
         }
     }
 
-    /// Serve a phone's requests too.
-    pub fn for_phone(mut self) -> Self {
-        self.phone = Some(PhoneView::default());
+    /// Serve a phone's requests too: the one with this id.
+    pub fn for_phone(mut self, id: &str) -> Self {
+        self.phone = Some(PhoneView::new(id));
         self
     }
 
@@ -125,7 +129,14 @@ impl Handler {
                     Ok(_) => return vec![error(id, "That input is too long.")],
                     Err(_) => return vec![error(id, "Input must be base64.")],
                 };
-                self.done(id, self.backend.input(&workspace_id, &bytes))
+                let typed = self.backend.input(&workspace_id, &bytes);
+                if typed.is_ok() {
+                    self.note_typing(&workspace_id);
+                }
+                self.done(id, typed)
+            }
+            Request::Resize { .. } if self.phone.is_some() => {
+                vec![error(id, "A phone can't resize a computer's terminal.")]
             }
             Request::Resize {
                 workspace_id,
@@ -159,9 +170,12 @@ impl Handler {
     }
 
     fn attach(&mut self, id: Option<u64>, workspace_id: String, from_seq: u64) -> Vec<Event> {
-        let Some(replay) = self.backend.replay(&workspace_id, from_seq) else {
+        let Some(mut replay) = self.backend.replay(&workspace_id, from_seq) else {
             return vec![error(id, "No such agent.")];
         };
+        if self.phone.is_some() {
+            replay = screen::fit(replay);
+        }
         let mut out = vec![Event::Attached {
             id,
             workspace_id: workspace_id.clone(),
@@ -200,6 +214,17 @@ impl Handler {
                 let last = self.attached.get_mut(workspace_id)?;
                 if !*running {
                     // The next run counts its chunks from 1 again.
+                    *last = 0;
+                }
+                Some(event)
+            }
+            Event::Screen {
+                workspace_id,
+                fresh,
+                ..
+            } => {
+                let last = self.attached.get_mut(workspace_id)?;
+                if *fresh {
                     *last = 0;
                 }
                 Some(event)

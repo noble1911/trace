@@ -6,7 +6,7 @@ import { type Scan, startScan } from "./scan";
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Pair with a computer: scan the code it shows, or paste it. */
-export function PairForm({ first, onPaired }: { first: boolean; onPaired: () => void }) {
+export function PairForm({ onPaired }: { onPaired: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState<Scan | null>(null);
@@ -41,16 +41,12 @@ export function PairForm({ first, onPaired }: { first: boolean; onPaired: () => 
 
   return (
     <section className="mo-card">
-      <h2>{first ? "Pair a computer" : "Pair another computer"}</h2>
+      <h2>Pair a computer</h2>
       <p className="mo-meta">
         In trace on that computer: Integrations, Tailscale, Mobile control. Tailscale has to be on
         here too.
       </p>
-      <button
-        type="button"
-        className={first ? "btn primary mo-wide" : "btn mo-wide"}
-        onClick={() => void scan()}
-      >
+      <button type="button" className="btn primary mo-wide" onClick={() => void scan()}>
         Scan its code
       </button>
       <form

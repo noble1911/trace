@@ -1,6 +1,7 @@
 import { mobileForget } from "@/ipc/mobile";
 import { AlertTypes } from "./AlertTypes";
 import { Bar } from "./Bar";
+import { LockCard } from "./LockCard";
 import { MachineCard } from "./MachineCard";
 import { PairForm } from "./PairForm";
 import { ReadyCard } from "./ReadyCard";
@@ -15,7 +16,7 @@ export function ComputersScreen() {
   const isFirst = machines.length === 0;
   return (
     <div className="mo-screen">
-      <Bar title={isFirst ? "trace" : "Computers and alerts"} isFirst={isFirst} />
+      <Bar title={isFirst ? "trace" : "Settings"} isFirst={isFirst} />
       <div className="mo-page">
         {machines.map((m) => (
           <MachineCard
@@ -24,9 +25,10 @@ export function ComputersScreen() {
             onForget={() => void mobileForget(m.address).then(refresh)}
           />
         ))}
-        <PairForm first={isFirst} onPaired={() => void refresh()} />
+        {isFirst && <PairForm onPaired={() => void refresh()} />}
         {ready && <ReadyCard ready={ready} onChange={() => void checkReady()} />}
         <AlertTypes />
+        <LockCard />
         {log.length > 0 && (
           <section className="mo-card">
             <h2>What happened</h2>

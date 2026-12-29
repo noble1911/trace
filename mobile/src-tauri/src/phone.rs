@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jlong};
 use jni::{JNIEnv, JavaVM};
 
 use crate::engine::Engine;
@@ -17,6 +18,9 @@ struct Bridge {
 }
 
 static BRIDGE: OnceLock<Bridge> = OnceLock::new();
+
+/// Not known until the app's window says (`Link.shown`).
+pub const HAS_SCREEN_LOCK: Option<bool> = None;
 
 /// `Link.open`: connect to every machine paired in `folder`.
 #[no_mangle]
@@ -50,6 +54,38 @@ pub extern "system" fn Java_com_obsidianos_trace_mobile_Link_opened(
     if let (Some(engine), Ok(key)) = (Engine::running(), key) {
         engine.open(&key);
     }
+}
+
+/// `Link.windowOpened`: the app was opened afresh, not come back to.
+#[no_mangle]
+pub extern "system" fn Java_com_obsidianos_trace_mobile_Link_windowOpened(_: JNIEnv, _: JClass) {
+    if let Some(engine) = Engine::running() {
+        engine.window_opened();
+    }
+}
+
+/// `Link.windowLeft`: the app went out of sight. `at` is ms since the phone started.
+#[no_mangle]
+pub extern "system" fn Java_com_obsidianos_trace_mobile_Link_windowLeft(
+    _: JNIEnv,
+    _: JClass,
+    at: jlong,
+) {
+    if let Some(engine) = Engine::running() {
+        engine.window_left(at.unsigned_abs());
+    }
+}
+
+/// `Link.windowShown`: it's in sight. Whether to keep it out of recent apps.
+#[no_mangle]
+pub extern "system" fn Java_com_obsidianos_trace_mobile_Link_windowShown(
+    _: JNIEnv,
+    _: JClass,
+    at: jlong,
+    has_screen_lock: jboolean,
+) -> jboolean {
+    let state = Engine::running().map(|e| e.window_shown(at.unsigned_abs(), has_screen_lock != 0));
+    jboolean::from(state.is_none_or(|s| s.hides()))
 }
 
 fn prepare(env: &mut JNIEnv, link: &JClass, folder: &JString) -> jni::errors::Result<PathBuf> {

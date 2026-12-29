@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { I, ICON_SIZE } from "@/components/Icon";
 import { InlineConfirm } from "@/components/InlineConfirm";
 import { openIssueAnywhere } from "@/domains/board/openIssueAnywhere";
+import { phoneOf } from "./phone";
 import { useActivityStore } from "./store";
 import type { ActivityEvent, ActivityKind } from "./types";
 
@@ -24,6 +25,9 @@ const ICON: Record<ActivityKind, IconFn> = {
   "workspace-removed": I.Archive,
   "agent-interrupted": I.Terminal,
   "agent-stopped": I.Terminal,
+  "agent-messaged": I.Chat,
+  "agent-answered": I.Chat,
+  "card-added": I.Plus,
   "session-archived": I.Archive,
   "repo-added": I.Folder,
   "page-opened": I.Globe,
@@ -136,6 +140,7 @@ export function ActivityView() {
 function ActivityRow({ event }: { event: ActivityEvent }) {
   const Ico = ICON[event.kind] ?? I.Activity;
   const clickable = Boolean(event.issueKey);
+  const phone = phoneOf(event);
   const open = () => {
     if (event.issueKey) void openIssueAnywhere(event.issueKey);
   };
@@ -157,6 +162,7 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
           event.subject && <span className="ticket">{event.subject}</span>
         )}
         {event.title}
+        {phone && ` from ${phone}`}
       </div>
     </div>
   );
