@@ -63,7 +63,7 @@ impl PhoneBackend for AppBackend {
         serde_json::to_value(info).ok()
     }
 
-    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String> {
+    fn act(&self, workspace_id: &str, action: Action) -> Result<serde_json::Value, String> {
         self.state()
             .phones
             .relay

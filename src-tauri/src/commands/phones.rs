@@ -160,6 +160,12 @@ pub fn phone_alert(
 
 /// How a `phone-action` went.
 #[tauri::command]
-pub fn phone_action_result(state: State<'_, AppState>, id: String, error: Option<String>) {
-    state.phones.relay.resolve(&id, error);
+pub fn phone_action_result(
+    state: State<'_, AppState>,
+    id: String,
+    error: Option<String>,
+    data: Option<serde_json::Value>,
+) {
+    let data = data.unwrap_or_default();
+    state.phones.relay.resolve(&id, error, data);
 }

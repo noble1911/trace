@@ -163,11 +163,11 @@ impl PhoneBackend for FakeBackend {
         Some(serde_json::json!({ "busy": true }))
     }
 
-    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String> {
+    fn act(&self, workspace_id: &str, action: Action) -> Result<serde_json::Value, String> {
         self.note(format!("act {workspace_id} {action:?}"));
         if action == Action::Stop {
             return Err("It didn't stop.".into());
         }
-        Ok(())
+        Ok(serde_json::Value::Null)
     }
 }

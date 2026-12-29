@@ -32,5 +32,7 @@ function Shown({ screen }: { screen: Screen }) {
       return <AgentScreen key={`${screen.address}/${screen.workspaceId}`} agent={screen} />;
     case "subagent":
       return <SubagentScreen agent={screen} callId={screen.callId} />;
+    default:
+      return null;
   }
 }

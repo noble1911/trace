@@ -94,7 +94,7 @@ pub trait PhoneBackend: Send + Sync {
     /// What a chat agent last reported about itself.
     fn chat_info(&self, workspace_id: &str) -> Option<serde_json::Value>;
     /// Do something to an agent, and wait for how it went.
-    fn act(&self, workspace_id: &str, action: Action) -> Result<(), String>;
+    fn act(&self, workspace_id: &str, action: Action) -> Result<serde_json::Value, String>;
 }
 
 /// Whether a peer may see or drive this workspace: agents, not the plain shell

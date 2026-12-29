@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use serde_json::json;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use trace_peer::protocol::{Alert, Event, Request};
 use trace_peer::ws::WsConnector;
@@ -237,7 +237,7 @@ impl Engine {
     }
 
     /// Ask a machine for something, and wait for how it went. Blocking.
-    pub fn ask(&self, address: &str, request: Request) -> Result<(), String> {
+    pub fn ask(&self, address: &str, request: Request) -> Result<Value, String> {
         if !asks::is_allowed(&request) {
             return Err("Not something a screen can ask for.".to_string());
         }

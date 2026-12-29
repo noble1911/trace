@@ -10,6 +10,8 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::execution::peer::protocol::Request;
+
 /// A start can make a worktree first.
 const ANSWER_WITHIN: Duration = Duration::from_secs(120);
 
@@ -21,12 +23,87 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(120);
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
-    Send { text: String },
-    Answer { request_id: String, answer: Value },
-    Choose { ask_id: String, choice: String },
+    Send {
+        text: String,
+    },
+    Answer {
+        request_id: String,
+        answer: Value,
+    },
+    Choose {
+        ask_id: String,
+        choice: String,
+    },
     Interrupt,
     Start,
     Stop,
+    // About no agent in particular: asked with an empty workspace.
+    Places,
+    NewSession {
+        repo: Option<String>,
+        agent: Option<String>,
+        prompt: String,
+    },
+    Boards,
+    Board {
+        board: String,
+    },
+    Card {
+        board: String,
+        key: String,
+    },
+    MoveCard {
+        board: String,
+        key: String,
+        column: String,
+    },
+    StartCard {
+        board: String,
+        key: String,
+        repo: Option<String>,
+    },
+    AddCard {
+        board: String,
+        column: String,
+        title: String,
+        detail: String,
+    },
+}
+
+impl Action {
+    /// What a request asks the window for, when it's about no agent in particular.
+    /// Any other request comes back.
+    pub fn of(request: Request) -> Result<Self, Request> {
+        Ok(match request {
+            Request::Places => Self::Places,
+            Request::NewSession {
+                repo,
+                agent,
+                prompt,
+            } => Self::NewSession {
+                repo,
+                agent,
+                prompt,
+            },
+            Request::Boards => Self::Boards,
+            Request::Board { board } => Self::Board { board },
+            Request::Card { board, key } => Self::Card { board, key },
+            Request::MoveCard { board, key, column } => Self::MoveCard { board, key, column },
+            Request::StartCard { board, key, repo } => Self::StartCard { board, key, repo },
+            Request::AddCard {
+                board,
+                column,
+                title,
+                detail,
+            } => Self::AddCard {
+                board,
+                column,
+                title,
+                detail,
+            },
+            other => return Err(other),
+        })
+    }
 }
 
 /// `phone-action`'s payload.
@@ -38,7 +115,8 @@ pub struct Asked {
     pub action: Action,
 }
 
-type Outcome = Result<(), String>;
+/// What the window answered: null when there was nothing to say but that it worked.
+type Outcome = Result<Value, String>;
 
 /// Actions waiting on the window.
 #[derive(Default)]
@@ -50,7 +128,7 @@ impl Relay {
         &self,
         workspace_id: &str,
         action: Action,
-        emit: impl FnOnce(Asked) -> Outcome,
+        emit: impl FnOnce(Asked) -> Result<(), String>,
     ) -> Outcome {
         self.ask_within(ANSWER_WITHIN, workspace_id, action, emit)
     }
@@ -60,7 +138,7 @@ impl Relay {
         wait: Duration,
         workspace_id: &str,
         action: Action,
-        emit: impl FnOnce(Asked) -> Outcome,
+        emit: impl FnOnce(Asked) -> Result<(), String>,
     ) -> Outcome {
         let id = crate::helpers::new_id();
         let (tx, rx) = channel();
@@ -80,10 +158,10 @@ impl Relay {
     }
 
     /// The window's answer.
-    pub fn resolve(&self, id: &str, error: Option<String>) {
+    pub fn resolve(&self, id: &str, error: Option<String>, data: Value) {
         let waiting = self.0.lock().remove(id);
         if let Some(tx) = waiting {
-            let _ = tx.send(error.map_or(Ok(()), Err));
+            let _ = tx.send(error.map_or(Ok(data), Err));
         }
     }
 }
@@ -91,18 +169,19 @@ impl Relay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn the_windows_answer_comes_back_to_whoever_asked() {
         let relay = Relay::default();
         let ok = relay.ask("w", Action::Start, |asked| {
             assert_eq!(asked.workspace_id, "w");
-            relay.resolve(&asked.id, None);
+            relay.resolve(&asked.id, None, json!({ "a": 1 }));
             Ok(())
         });
-        assert_eq!(ok, Ok(()));
+        assert_eq!(ok, Ok(json!({ "a": 1 })));
         let failed = relay.ask("w", Action::Stop, |asked| {
-            relay.resolve(&asked.id, Some("It didn't stop.".into()));
+            relay.resolve(&asked.id, Some("It didn't stop.".into()), Value::Null);
             Ok(())
         });
         assert_eq!(failed, Err("It didn't stop.".into()));

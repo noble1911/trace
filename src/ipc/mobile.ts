@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Answer } from "@/domains/agentChat/types";
+import type {
+  PhoneAdded,
+  PhoneBoard,
+  PhoneBoards,
+  PhoneCardDetail,
+  PhoneNeedsRepo,
+  PhonePlaces,
+  PhoneStarted,
+} from "./phoneBoards";
 import type { PhoneAgent } from "./phones";
 
 // The phone app's backend (`mobile/src-tauri`): the computers it's paired with, what
@@ -54,7 +63,15 @@ export type MobileRequest =
   | { type: "choose"; workspaceId: string; askId: string; choice: string }
   | { type: "interrupt"; workspaceId: string }
   | { type: "start"; workspaceId: string }
-  | { type: "stop"; workspaceId: string };
+  | { type: "stop"; workspaceId: string }
+  | { type: "places" }
+  | { type: "newSession"; repo?: string; agent?: string; prompt: string }
+  | { type: "boards" }
+  | { type: "board"; board: string }
+  | { type: "card"; board: string; key: string }
+  | { type: "moveCard"; board: string; key: string; column: string }
+  | { type: "startCard"; board: string; key: string; repo?: string }
+  | { type: "addCard"; board: string; column: string; title: string; detail: string };
 
 /** Part of an open conversation. Rows and info are the computer's own, still unchecked. */
 export type MobileChatEvent =
@@ -78,8 +95,30 @@ export function onMobileChat(
 }
 
 /** Resolves once the computer has done it; rejects with why it couldn't. */
-export function mobileAsk(address: string, request: MobileRequest): Promise<void> {
-  return invoke("mobile_ask", { address, request });
+export async function mobileAsk(address: string, request: MobileRequest): Promise<void> {
+  await invoke("mobile_ask", { address, request });
+}
+
+/** What each request that has an answer is answered with (`phoneBoards.ts`). */
+interface MobileReplies {
+  places: PhonePlaces;
+  newSession: PhoneStarted;
+  boards: PhoneBoards;
+  board: PhoneBoard;
+  card: PhoneCardDetail;
+  startCard: PhoneStarted | PhoneNeedsRepo;
+  addCard: PhoneAdded;
+}
+
+/** Ask a computer for something it answers. Rejects with why it couldn't. */
+export async function mobileFetch<T extends keyof MobileReplies>(
+  address: string,
+  request: Extract<MobileRequest, { type: T }>
+): Promise<MobileReplies[T]> {
+  const reply: unknown = await invoke("mobile_ask", { address, request });
+  if (!reply || typeof reply !== "object") throw new Error("That computer's answer was empty.");
+  // The computer's own trace built it from these same types.
+  return reply as MobileReplies[T];
 }
 
 /** Say what's on the screen, so an alert about it isn't raised and an idle phone rests. */

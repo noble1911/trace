@@ -64,7 +64,16 @@ export type PhoneAction =
   | { kind: "choose"; askId: string; choice: string }
   | { kind: "interrupt" }
   | { kind: "start" }
-  | { kind: "stop" };
+  | { kind: "stop" }
+  // About no agent in particular (`workspaceId` is empty). Answered with `phoneBoards.ts`.
+  | { kind: "places" }
+  | { kind: "newSession"; repo: string | null; agent: string | null; prompt: string }
+  | { kind: "boards" }
+  | { kind: "board"; board: string }
+  | { kind: "card"; board: string; key: string }
+  | { kind: "moveCard"; board: string; key: string; column: string }
+  | { kind: "startCard"; board: string; key: string; repo: string | null }
+  | { kind: "addCard"; board: string; column: string; title: string; detail: string };
 
 export interface AskedByPhone {
   id: string;
@@ -114,8 +123,9 @@ export function phoneAlert(
   return invoke("phone_alert", { workspaceId, title, kind, text });
 }
 
-export function phoneActionResult(id: string, error: string | null): Promise<void> {
-  return invoke("phone_action_result", { id, error });
+/** How it went, with what was asked for if that was something to read. */
+export function phoneActionResult(id: string, error: string | null, data?: unknown): Promise<void> {
+  return invoke("phone_action_result", { id, error, data: data ?? null });
 }
 
 /** A phone paired, connected, left or was removed. */

@@ -141,6 +141,50 @@ pub enum Request {
     /// Start a stopped agent on the conversation it had.
     #[serde(rename_all = "camelCase")]
     Start { workspace_id: String },
+
+    // What the server's window answers with an [`Event::Reply`]. The replies' shapes are
+    // the renderer's (`src/ipc/phoneBoards.ts`), passed on as they are.
+    /// Where a new session can run and which agents there are.
+    Places,
+    /// Start a new session on a task. Replies with its workspace.
+    #[serde(rename_all = "camelCase")]
+    NewSession {
+        /// One of `Places`' repos by name; none for an empty folder of its own.
+        #[serde(default)]
+        repo: Option<String>,
+        /// "claude" | "codex"; the server's default when unset.
+        #[serde(default)]
+        agent: Option<String>,
+        prompt: String,
+    },
+    /// The boards there are, the ones used most lately first.
+    Boards,
+    /// One board's columns and cards. `board` is its key, "jira:42".
+    Board { board: String },
+    /// One card's description and comments.
+    Card { board: String, key: String },
+    MoveCard {
+        board: String,
+        key: String,
+        /// The column's name.
+        column: String,
+    },
+    /// Start a card's agent, moving the card to the first in-progress column. Replies with
+    /// its workspace, or with the repos to choose from when it has none.
+    StartCard {
+        board: String,
+        key: String,
+        #[serde(default)]
+        repo: Option<String>,
+    },
+    /// Add a card to one of trace's own boards. Replies with its key.
+    AddCard {
+        board: String,
+        column: String,
+        title: String,
+        #[serde(default)]
+        detail: String,
+    },
 }
 
 /// One agent the server runs, as `List` reports it.
@@ -251,6 +295,8 @@ pub enum Event {
     ChatInfo { workspace_id: String, info: Value },
     /// A request that has no other answer worked.
     Done { id: u64 },
+    /// What a request asked for.
+    Reply { id: u64, data: Value },
     /// A request failed. `id` is the request's, when it had one.
     #[serde(rename_all = "camelCase")]
     Error {

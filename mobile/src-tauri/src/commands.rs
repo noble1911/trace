@@ -57,7 +57,7 @@ pub async fn mobile_ask(
     engine: State<'_, Arc<Engine>>,
     address: String,
     request: Request,
-) -> Result<(), String> {
+) -> Result<serde_json::Value, String> {
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || engine.ask(&address, request))
         .await

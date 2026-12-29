@@ -7,9 +7,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 use parking_lot::Mutex;
+use serde_json::Value;
 use trace_peer::protocol::{Event, Request};
 
-type Answer = Result<(), String>;
+/// Null when there was nothing to say but that it worked.
+type Answer = Result<Value, String>;
+
+/// How a computer whose trace doesn't know a request answers it.
+const UNKNOWN: &str = "Not a request this trace";
 
 #[derive(Default)]
 struct State {
@@ -39,6 +44,14 @@ pub fn is_allowed(request: &Request) -> bool {
             | Request::Interrupt { .. }
             | Request::Start { .. }
             | Request::Stop { .. }
+            | Request::Places
+            | Request::NewSession { .. }
+            | Request::Boards
+            | Request::Board { .. }
+            | Request::Card { .. }
+            | Request::MoveCard { .. }
+            | Request::StartCard { .. }
+            | Request::AddCard { .. }
     )
 }
 
@@ -53,7 +66,7 @@ impl Asks {
         let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
         if matches!(request, Request::CloseChat { .. }) {
             // The one request a machine doesn't answer.
-            let _ = tell.send(Ok(()));
+            let _ = tell.send(Ok(Value::Null));
         } else {
             state.waiting.insert(id, tell);
         }
@@ -69,7 +82,15 @@ impl Asks {
     /// Pass on an event's answer, if it is one.
     pub fn settle(&self, event: &Event) {
         let (id, answer) = match event {
-            Event::Done { id } | Event::Chat { id: Some(id), .. } => (*id, Ok(())),
+            Event::Done { id } | Event::Chat { id: Some(id), .. } => (*id, Ok(Value::Null)),
+            Event::Reply { id, data } => (*id, Ok(data.clone())),
+            Event::Error {
+                id: Some(id),
+                message,
+            } if message.starts_with(UNKNOWN) => (
+                *id,
+                Err("That computer needs a newer trace for this.".to_string()),
+            ),
             Event::Error {
                 id: Some(id),
                 message,
@@ -129,7 +150,7 @@ mod tests {
             message: "It isn't running.".into(),
         });
         asks.settle(&Event::Done { id: ids[0] });
-        assert_eq!(first.recv().unwrap(), Ok(()));
+        assert_eq!(first.recv().unwrap(), Ok(Value::Null));
         assert_eq!(second.recv().unwrap(), Err("It isn't running.".into()));
     }
 
@@ -154,7 +175,7 @@ mod tests {
                 workspace_id: "a".into(),
             })
             .unwrap();
-        assert_eq!(told.recv().unwrap(), Ok(()));
+        assert_eq!(told.recv().unwrap(), Ok(Value::Null));
         assert!(asks.next().is_some());
     }
 

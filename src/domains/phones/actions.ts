@@ -11,6 +11,7 @@ import { sendAgentInput } from "@/ipc/agent";
 import { answerChatPrompt, interruptChatAgent } from "@/ipc/agentChat";
 import type { AskedByPhone, PhoneAction } from "@/ipc/phones";
 import { askId } from "./roster";
+import { runWindowAction } from "./windowActions";
 
 // What a paired phone asks this window to do. Each goes through the function the
 // desktop's own button uses, so the board, Fleet and the activity log see it the same.
@@ -62,8 +63,10 @@ async function interrupt(workspaceId: string): Promise<void> {
   else await sendAgentInput(workspaceId, ESC);
 }
 
-/** Do it. Resolves once it's done; rejects with why it couldn't be. */
-export async function runPhoneAction(workspaceId: string, action: PhoneAction): Promise<void> {
+/** Do it. Resolves once it's done, with what was asked for if anything; rejects with why
+ *  it couldn't be. */
+export async function runPhoneAction(workspaceId: string, action: PhoneAction): Promise<unknown> {
+  if (!workspaceId) return runWindowAction(action);
   if (action.kind === "start") return start(workspaceId);
   if (action.kind === "send") return send(workspaceId, action.text);
   if (!isRunning(workspaceId)) throw new Error("That agent isn't running.");
@@ -76,17 +79,19 @@ export async function runPhoneAction(workspaceId: string, action: PhoneAction): 
       return interrupt(workspaceId);
     case "stop":
       return stopFromOutside(workspaceId);
+    default:
+      throw new Error("That isn't about an agent.");
   }
 }
 
 /** Run what a phone asked and say how it went. */
 export async function answerPhone(
   { id, workspaceId, action }: AskedByPhone,
-  tell: (id: string, error: string | null) => Promise<void>
+  tell: (id: string, error: string | null, data?: unknown) => Promise<void>
 ): Promise<void> {
   try {
-    await runPhoneAction(workspaceId, action);
-    await tell(id, null);
+    const data = await runPhoneAction(workspaceId, action);
+    await tell(id, null, data);
   } catch (e) {
     await tell(id, e instanceof Error ? e.message : String(e)).catch(() => {});
   }

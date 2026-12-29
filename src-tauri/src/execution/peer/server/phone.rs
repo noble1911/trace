@@ -175,7 +175,13 @@ impl Handler {
             Request::Interrupt { workspace_id } => self.act(id, workspace_id, Action::Interrupt),
             Request::Start { workspace_id } => self.act(id, workspace_id, Action::Start),
             Request::Stop { workspace_id } => self.act(id, workspace_id, Action::Stop),
-            _ => vec![error(id, "Not a request this trace serves.")],
+            Request::NewSession { ref prompt, .. } if prompt.len() > MAX_TEXT => {
+                vec![error(id, "That task is too long.")]
+            }
+            request => match Action::of(request) {
+                Ok(action) => self.act(id, String::new(), action),
+                Err(_) => vec![error(id, "Not a request this trace serves.")],
+            },
         }
     }
 
@@ -205,7 +211,8 @@ impl Handler {
         let late = self.late.clone();
         std::thread::spawn(move || {
             let reply = match backend.act(&workspace_id, action) {
-                Ok(()) => id.map(|id| Event::Done { id }),
+                Ok(Value::Null) => id.map(|id| Event::Done { id }),
+                Ok(data) => id.map(|id| Event::Reply { id, data }),
                 Err(e) => Some(error(id, e)),
             };
             if let Some(reply) = reply {
