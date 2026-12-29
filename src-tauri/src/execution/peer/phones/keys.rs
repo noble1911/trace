@@ -60,6 +60,13 @@ pub fn remove(id: &str) -> Result<(), String> {
     })
 }
 
+/// What to call the phone with this id, in the activity log.
+pub fn name_of(id: &str) -> String {
+    let phones = list();
+    let known = phones.into_iter().find(|p| p.id == id);
+    known.map_or_else(|| tidy(""), |p| p.name)
+}
+
 /// Note when a phone was last connected.
 pub fn seen(id: &str, now: u64) -> Result<(), String> {
     persist::update(&file(), Style::Pretty, |phones: &mut Vec<Phone>| {

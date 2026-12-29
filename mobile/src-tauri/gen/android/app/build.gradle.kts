@@ -63,6 +63,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // The app lock's prompt: fingerprint, face or the phone's PIN.
+    implementation("androidx.biometric:biometric:1.1.0")
     // The QR reader itself. Without it, the scanner plugin has Google Play download one the
     // first time, and finds nothing until that arrives.
     implementation("com.google.mlkit:barcode-scanning:17.3.0")

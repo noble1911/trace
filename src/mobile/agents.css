@@ -1,26 +1,29 @@
 /* An agent in the list. */
 .mo-agent {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  min-height: 64px;
-  padding: 12px 16px;
+  min-height: 60px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border-faint);
   text-align: left;
 }
 .mo-agent:active {
   background: var(--fill-soft);
 }
-.mo-agent-top {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
+.mo-agent > .light-dot,
+.mo-machine > .light-dot {
+  flex: none;
 }
-.mo-agent-title {
+.mo-agent-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mo-agent-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -30,22 +33,52 @@
 .mo-agent.stopped .mo-agent-title {
   color: var(--fg-1);
 }
-.mo-agent-line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: var(--text-meta);
-  line-height: 1.4;
-  color: var(--fg-2);
-  overflow-wrap: anywhere;
-}
 .mo-agent-facts {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-meta);
   color: var(--fg-3);
+}
+.mo-agent .light-word {
+  display: inline;
+  font-size: inherit;
+}
+.mo-agent-age {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
+.mo-label-count {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Your computers. */
+.mo-machine {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-1);
+  text-align: left;
+}
+.mo-machine:active {
+  background: var(--fill-soft);
+}
+.mo-machine > svg {
+  flex: none;
+  color: var(--fg-2);
+}
+.mo-machine.down .mo-agent-title {
+  color: var(--fg-3);
+}
+.mo-needs {
+  color: var(--state-needs-fg);
 }
 
 /* A conversation: the desktop's rows, nearer the edges and with their bars in place. */
@@ -84,4 +117,10 @@
 }
 .mo-composer .ac-input::-webkit-scrollbar {
   width: 0;
+}
+/* A path in what it says wraps: there's no hovering to read the rest of it. */
+.mo-chat :is(.ac-p, li, td) > .tx-file-name {
+  display: inline;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

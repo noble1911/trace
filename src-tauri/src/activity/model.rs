@@ -33,6 +33,12 @@ pub enum ActivityKind {
     AgentInterrupted,
     /// An agent was stopped from outside (e.g. `stop_session`).
     AgentStopped,
+    /// A message was sent to an agent, or typed in its terminal, from a paired phone.
+    AgentMessaged,
+    /// A phone answered what an agent asked.
+    AgentAnswered,
+    /// A phone added a card to one of trace's own boards.
+    CardAdded,
     /// A session went to the recycle bin from outside (an agent's `remove_session`).
     SessionArchived,
     /// A repository joined trace's list (e.g. an agent's approved `add_repo`).
@@ -76,7 +82,8 @@ pub struct ActivityInput {
     pub subject: Option<String>,
     /// Human description shown after the key chip, e.g. "→ In Review".
     pub title: String,
-    /// Kind-specific structured detail, for consumers that reason about events.
+    /// Kind-specific structured detail, for consumers that reason about events. On
+    /// anything the user did from a paired phone, `data.phone` is that phone's name.
     #[serde(default)]
     pub data: Value,
 }

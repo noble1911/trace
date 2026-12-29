@@ -54,6 +54,8 @@ export interface PhoneBoard extends PhoneBoardSummary {
   sprint: string | null;
   columns: { name: string; category: StatusCategory }[];
   cards: PhoneCard[];
+  /** How many cards were left out because there were too many to send (finished ones first). */
+  left?: number;
   /** Cards can be added here: it's one of trace's own boards. */
   canAdd: boolean;
 }
@@ -71,6 +73,8 @@ export interface PhoneCardDetail {
   /** Markdown. */
   description: string | null;
   comments: PhoneComment[];
+  /** How many older comments were left out because there were too many to send. */
+  olderComments?: number;
   /** Why the comments couldn't be read. */
   commentsError: string | null;
   url: string | null;

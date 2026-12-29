@@ -86,4 +86,16 @@ fn a_list_saved_before_alerts_were_numbered_still_reads() {
     let old = r#"[{"address":"100.64.0.1:47821","name":"box","token":"t"}]"#;
     let list: Vec<Machine> = serde_json::from_str(old).unwrap();
     assert_eq!(list[0].last_alert, 0);
+    assert_eq!(list[0].last_seen, None);
+}
+
+#[test]
+fn when_a_machine_was_seen_is_saved_now_and_then_and_when_it_goes() {
+    let mut machine = machine("100.64.0.1:47821".into(), "t".into());
+    assert!(machine.seen(1_000, false));
+    assert!(!machine.seen(31_000, false));
+    assert!(machine.seen(31_000, true));
+    assert!(!machine.seen(31_000, true));
+    assert!(machine.seen(31_000 + SEEN_EVERY, false));
+    assert_eq!(machine.last_seen, Some(31_000 + SEEN_EVERY));
 }

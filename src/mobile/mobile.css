@@ -61,6 +61,23 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Behind the lock (`LockGate`). Covered rather than unmounted while that's unsure, so
+   coming back within the minute finds everything as it was. */
+.mo-gate {
+  height: 100%;
+}
+.mo-gate.covered {
+  visibility: hidden;
+}
+.mo-bar + .mo-stop {
+  padding: 0 8px 4px;
+}
+.mo-facts-line > .light-dot {
+  margin-right: 6px;
+}
+.mo-facts-line > svg {
+  vertical-align: -1px;
+}
 .mo-notice {
   display: flex;
   align-items: center;

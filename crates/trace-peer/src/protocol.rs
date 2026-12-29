@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::agents::AgentEntry;
+pub use super::alert::{Alert, AlertKind};
 use super::capabilities::ServerCapabilities;
 
 /// Bumped when a message changes meaning. Adding a message type doesn't bump
@@ -75,7 +76,8 @@ pub enum Request {
     /// Keystrokes or pasted text, base64.
     #[serde(rename_all = "camelCase")]
     Input { workspace_id: String, data: String },
-    /// Whoever resizes last sets the size, as in a shared tmux session.
+    /// Whoever resizes last sets the size, as in a shared tmux session. Refused from a
+    /// phone, which draws the screen at the size it is.
     #[serde(rename_all = "camelCase")]
     Resize {
         workspace_id: String,
@@ -117,9 +119,38 @@ pub enum Request {
     },
     #[serde(rename_all = "camelCase")]
     CloseChat { workspace_id: String },
+    /// Follow a terminal agent's conversation, as its CLI wrote it down: the last `limit`
+    /// items, then live. `Attach` is its screen.
+    #[serde(rename_all = "camelCase")]
+    OpenTranscript { workspace_id: String, limit: u32 },
+    /// The `limit` items before the one called `before_id`, for scrolling back.
+    #[serde(rename_all = "camelCase")]
+    TranscriptBefore {
+        workspace_id: String,
+        before_id: String,
+        limit: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    CloseTranscript { workspace_id: String },
     /// A message to the agent, which is started first if it's stopped.
     #[serde(rename_all = "camelCase")]
-    Send { workspace_id: String, text: String },
+    Send {
+        workspace_id: String,
+        text: String,
+        /// Ids of `Photo`s sent ahead of it on this connection.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        photos: Vec<String>,
+    },
+    /// A picture for a `Send` that follows, on its own because a frame has a size limit.
+    /// Kept in memory until then, and dropped with the connection.
+    #[serde(rename_all = "camelCase")]
+    Photo {
+        workspace_id: String,
+        /// The phone's own, to name it in `Send`.
+        photo_id: String,
+        /// Base64.
+        data: String,
+    },
     /// Answer an approval or question row of a chat.
     #[serde(rename_all = "camelCase")]
     Answer {
@@ -241,6 +272,16 @@ pub enum Event {
         seq: u64,
         data: String,
     },
+    /// An attached terminal is another size now. `fresh`: a new run began on it, so its
+    /// screen is blank and `seq` starts again.
+    #[serde(rename_all = "camelCase")]
+    Screen {
+        workspace_id: String,
+        cols: u16,
+        rows: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fresh: bool,
+    },
     /// The agent started or stopped. `exited` means it ended on its own.
     #[serde(rename_all = "camelCase")]
     RunState {
@@ -293,6 +334,24 @@ pub enum Event {
     /// A chat agent's model, busy state, limits and so on.
     #[serde(rename_all = "camelCase")]
     ChatInfo { workspace_id: String, info: Value },
+    /// Items of a terminal agent's conversation (`src/ipc/transcript.ts`), oldest first.
+    /// They follow the ones the client holds unless `reset` or `older` says otherwise.
+    #[serde(rename_all = "camelCase")]
+    Transcript {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u64>,
+        workspace_id: String,
+        items: Vec<Value>,
+        /// These replace every item the client holds.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reset: bool,
+        /// These come before every item the client holds.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        older: bool,
+        /// Whether there are items before these, when they're the oldest held.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        more: Option<bool>,
+    },
     /// A request that has no other answer worked.
     Done { id: u64 },
     /// What a request asked for.
@@ -304,51 +363,6 @@ pub enum Event {
         id: Option<u64>,
         message: String,
     },
-}
-
-/// Why a phone should buzz.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Alert {
-    /// Goes up with every alert, across the server's restarts too.
-    pub seq: u64,
-    /// Unix ms.
-    pub at: u64,
-    pub workspace_id: String,
-    pub title: String,
-    /// The agent is blocked on a person; otherwise it finished its turn.
-    pub needs_you: bool,
-    /// What sort it is, for a phone that wants only some. Not said by an older trace.
-    #[serde(default)]
-    pub kind: Option<AlertKind>,
-    pub text: String,
-}
-
-/// The sorts of alert a phone can be told about, or not.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[serde(rename_all = "camelCase")]
-pub enum AlertKind {
-    /// It wants to run or change something.
-    Permission,
-    Question,
-    /// A plan to approve.
-    Plan,
-    /// It waits for a person, without saying for what.
-    Input,
-    /// Its turn is over.
-    Finished,
-    /// Its turn is over, with a dev server or the like left running.
-    StillRunning,
-    /// One a newer trace has and this side doesn't.
-    #[serde(other)]
-    Other,
-}
-
-impl AlertKind {
-    /// Whether the agent is blocked on a person.
-    pub fn needs_you(self) -> bool {
-        !matches!(self, Self::Finished | Self::StillRunning)
-    }
 }
 
 /// Read one client frame. A frame that isn't a request this side knows still

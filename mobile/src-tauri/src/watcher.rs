@@ -34,6 +34,12 @@ impl Watcher {
         true
     }
 
+    fn seen(&self, at: u64) {
+        if self.update(|m| m.last_seen = Some(at)) {
+            self.engine.saw_machine(&self.address, at, false);
+        }
+    }
+
     fn agent(&self, workspace_id: &str) -> AgentRef {
         AgentRef {
             address: self.address.clone(),
@@ -59,6 +65,7 @@ impl Sink for Watcher {
             m.detail = None;
             m.name = machine.to_string();
         }) {
+            self.seen(now_ms());
             self.engine.log(format!("Connected to {machine}"));
             self.engine.show_service();
             self.engine.tell();
@@ -67,13 +74,18 @@ impl Sink for Watcher {
 
     fn down(&self, why: &str) {
         let mut was_up = false;
+        let mut last_seen = None;
         if self.update(|m| {
             was_up = m.status == Status::Connected;
+            last_seen = m.last_seen;
             m.status = Status::Down;
             m.detail = Some(why.to_string());
             m.drops += u32::from(was_up);
         }) {
             if was_up {
+                if let Some(at) = last_seen {
+                    self.engine.saw_machine(&self.address, at, true);
+                }
                 self.engine.log(format!("Dropped: {why}"));
                 self.engine.show_service();
             }
@@ -94,6 +106,7 @@ impl Sink for Watcher {
             m.heard_at = Some(now_ms());
             m.longest_silence = m.longest_silence.max(longest);
         });
+        self.seen(now_ms());
         // Twice the beat means the phone slept through at least one.
         if silence > 2 * BEAT.as_millis() as u64 {
             self.engine
@@ -111,8 +124,8 @@ impl Sink for Watcher {
         }
         self.engine.saw_alert(&self.address, alert.seq);
         let agent = self.agent(&alert.workspace_id);
-        // It's on the screen already, or it's a sort that's been turned off.
-        if self.engine.is_looking_at(&agent) || !self.engine.wants(&alert) {
+        // It's on the screen already, or it, or alerts like it, are turned off.
+        if self.engine.is_looking_at(&agent) || !self.engine.wants(&agent, &alert) {
             return;
         }
         let what = if alert.needs_you {

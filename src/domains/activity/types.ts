@@ -22,6 +22,12 @@ export type ActivityKind =
   | "agent-interrupted"
   /** An agent was stopped from outside it (`stop_session`). */
   | "agent-stopped"
+  /** A message was sent to an agent, or typed in its terminal, from a paired phone. */
+  | "agent-messaged"
+  /** A phone answered what an agent asked. */
+  | "agent-answered"
+  /** A phone added a card to one of trace's own boards. */
+  | "card-added"
   /** A session went to the recycle bin from outside it (`remove_session`). */
   | "session-archived"
   /** A repository joined trace's list (an agent's approved `add_repo` / `clone_repo`). */
@@ -50,7 +56,8 @@ export interface ActivityEvent {
   subject?: string;
   /** Human description shown after the key chip, e.g. "→ In Review". */
   title: string;
-  /** Kind-specific structured detail (e.g. Claude's closing message). */
+  /** Kind-specific structured detail (e.g. Claude's closing message). `phone` names the
+   * paired phone the user did it from (`phone.ts`). */
   data?: Record<string, unknown>;
 }
 

@@ -4,104 +4,75 @@ import { I } from "@/components/Icon";
 import { IconButton } from "@/components/IconButton";
 import { useNow } from "@/domains/agentChat/hooks/useNow";
 import type { MobileMachine } from "@/ipc/mobile";
-import type { PhoneAgent } from "@/ipc/phones";
 import { AgentRow } from "./AgentRow";
-import { countOf, type ListFilter, sectionsOf } from "./agentList";
+import { type ListFilter, sectionsOf } from "./agentList";
 import { Bar } from "./Bar";
+import { Empty } from "./Empty";
+import { MachineLine } from "./MachinesScreen";
 import { AlertNotice, MachineNotice } from "./Notices";
 import { go } from "./nav";
 import { useMobile, useShownMachine } from "./store";
+import { TabBar } from "./TabBar";
 
 /** Fewer than this are quicker to look through than to search. */
 const SEARCH_FROM = 8;
-const NO_AGENTS: PhoneAgent[] = [];
 
-const FILTERS: { id: ListFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "attention", label: "Needs you" },
-  { id: "running", label: "Running" },
+const FILTERS: { id: ListFilter; label: string; none: string }[] = [
+  { id: "all", label: "All", none: "Nothing matches." },
+  { id: "sessions", label: "Sessions", none: "No sessions here." },
+  { id: "tickets", label: "Tickets", none: "No ticket has had an agent here." },
 ];
 
 /** Every agent on the computer you've picked. */
 export function AgentsScreen() {
-  const machines = useMobile((s) => s.machines);
-  const pick = useMobile((s) => s.pick);
   const machine = useShownMachine();
+  // With one computer the app opens here, past the screen that says it.
+  const isOnly = useMobile((s) => s.machines.length === 1);
+  if (!machine) return null;
   return (
     <div className="mo-screen">
-      <Bar title={machine && machines.length === 1 ? machine.name : "Agents"} isFirst>
+      <Bar
+        title={machine.name}
+        detail={machine.status === "connected" && <MachineLine machine={machine} />}
+      >
         <IconButton
-          label="Computers and alerts"
+          label="New session"
           className="ghost"
-          onClick={() => go({ name: "computers" })}
+          onClick={() => go({ name: "newSession", address: machine.address })}
         >
-          <I.Settings size={16} />
+          <I.Plus size={16} />
         </IconButton>
       </Bar>
-      {machines.length > 1 && (
-        <div className="mo-chips">
-          {machines.map((m) => (
-            <FilterChip
-              key={m.address}
-              active={m === machine}
-              count={countOf(m.agents, "attention") || undefined}
-              onClick={() => pick(m.address)}
-            >
-              {m.name}
-            </FilterChip>
-          ))}
-        </div>
-      )}
-      <AlertNotice />
-      {machine && <MachineNotice machine={machine} />}
-      {machine && <AgentList key={machine.address} machine={machine} />}
+      {isOnly && <AlertNotice />}
+      <MachineNotice machine={machine} />
+      <AgentList key={machine.address} machine={machine} />
+      <TabBar shown="agents" address={machine.address} />
     </div>
   );
 }
 
-function AgentList({ machine }: { machine: MobileMachine }) {
+function AgentList({ machine: { address, agents, isListed, status } }: { machine: MobileMachine }) {
   const [filter, setFilter] = useState<ListFilter>("all");
   const [search, setSearch] = useState("");
   const now = useNow(true);
-  const agents = machine.isListed ? machine.agents : NO_AGENTS;
-  const { running, stopped } = useMemo(
-    () => sectionsOf(agents, filter, search),
-    [agents, filter, search]
-  );
-  const section = (title: string, list: PhoneAgent[]) =>
-    list.length > 0 && (
-      <section>
-        <h2 className="mo-label">{title}</h2>
-        {list.map((a) => (
-          <AgentRow
-            key={a.workspaceId}
-            agent={a}
-            now={now}
-            onOpen={() =>
-              go({ name: "agent", address: machine.address, workspaceId: a.workspaceId })
-            }
-          />
-        ))}
-      </section>
-    );
-  if (!machine.isListed) {
+  const sections = useMemo(() => sectionsOf(agents, filter, search), [agents, filter, search]);
+  if (!isListed || agents.length === 0) {
+    const text = isListed
+      ? "No sessions or tickets here yet. Start one with +, or from a board."
+      : status === "down"
+        ? "Nothing to show yet."
+        : "Reading its agents…";
     return (
-      <Empty text={machine.status === "down" ? "Nothing to show yet." : "Reading its agents…"} />
+      <div className="mo-list">
+        <Empty text={text} />
+      </div>
     );
-  }
-  if (agents.length === 0) {
-    return <Empty text="No sessions or tickets here yet. Start one in trace on that computer." />;
   }
   return (
     <>
       <div className="mo-chips">
         {FILTERS.map((f) => (
-          <FilterChip
-            key={f.id}
-            active={filter === f.id}
-            count={f.id === "all" ? undefined : countOf(agents, f.id)}
-            onClick={() => setFilter(f.id)}
-          >
+          <FilterChip key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>
             {f.label}
           </FilterChip>
         ))}
@@ -118,28 +89,31 @@ function AgentList({ machine }: { machine: MobileMachine }) {
         />
       )}
       <div className="mo-list">
-        {section("Running", running)}
-        {section("Stopped", stopped)}
-        {running.length + stopped.length === 0 && (
+        {sections.map((s) => (
+          <section key={s.title}>
+            <h2 className="mo-label mo-label-count">
+              {s.title} <span>{s.agents.length}</span>
+            </h2>
+            {s.agents.map((a) => (
+              <AgentRow
+                key={a.workspaceId}
+                agent={a}
+                now={now}
+                onOpen={() => go({ name: "agent", address, workspaceId: a.workspaceId })}
+              />
+            ))}
+          </section>
+        ))}
+        {sections.length === 0 && (
           <Empty
             text={
-              search
+              search.trim()
                 ? "Nothing matches."
-                : filter === "attention"
-                  ? "Nothing needs you."
-                  : "Nothing is running."
+                : (FILTERS.find((f) => f.id === filter)?.none ?? "")
             }
           />
         )}
       </div>
     </>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return (
-    <div className="mo-pad">
-      <div className="ib-empty">{text}</div>
-    </div>
   );
 }

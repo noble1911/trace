@@ -3,6 +3,7 @@ package com.obsidianos.trace.mobile
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Environment
 import android.view.View
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -15,9 +16,25 @@ class MainActivity : TauriActivity() {
     val dark = SystemBarStyle.dark(Color.TRANSPARENT)
     enableEdgeToEdge(dark, dark)
     Link.start(this)
+    // Opened, not put back by Android after a change of font size or the like.
+    if (savedInstanceState == null) Link.windowOpened()
+    dropPhotos()
     super.onCreate(savedInstanceState)
     keepClear(findViewById(android.R.id.content))
     show(intent)
+  }
+
+  // The lock goes by the app being out of sight, which Android's prompts, the camera and
+  // the keyboard don't put it: they only cover it.
+  override fun onStart() {
+    super.onStart()
+    Proof.hide(window, Link.windowShown(Proof.now(), Proof.isPossible(this)))
+  }
+
+  override fun onStop() {
+    Link.windowLeft(Proof.now())
+    dropPhotos()
+    super.onStop()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -39,6 +56,16 @@ class MainActivity : TauriActivity() {
       view.setPadding(room.left, room.top, room.right, room.bottom)
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  /**
+   * Delete the photos "Take a photo" left behind: the page has made its own smaller copy,
+   * and these are whole, with where they were taken. An empty one is waiting for the
+   * camera, which is what put the app out of sight.
+   */
+  private fun dropPhotos() {
+    val taken = getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.listFiles() ?: return
+    for (photo in taken) if (photo.length() > 0) photo.delete()
   }
 
   /** Pass on which alert was tapped, once: Android hands the same intent back later. */

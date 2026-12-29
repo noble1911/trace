@@ -7,8 +7,10 @@ use std::collections::VecDeque;
 
 use super::capabilities::ServerCapabilities;
 use super::phones::chat::Page;
+use super::phones::photos::Photo;
 use super::phones::relay::Action;
 use super::protocol::{Alert, RemoteSession};
+use crate::claude::transcript::TranscriptPage;
 use trace_peer::agents::AgentEntry;
 
 /// The client on the other end of a connection.
@@ -93,8 +95,25 @@ pub trait PhoneBackend: Send + Sync {
     fn chat(&self, workspace_id: &str, before: Option<u64>, limit: usize) -> Result<Page, String>;
     /// What a chat agent last reported about itself.
     fn chat_info(&self, workspace_id: &str) -> Option<serde_json::Value>;
-    /// Do something to an agent, and wait for how it went.
-    fn act(&self, workspace_id: &str, action: Action) -> Result<serde_json::Value, String>;
+    /// A terminal agent's conversation from `offset` on, as `claude::transcript::read_page`
+    /// reads it. None while there isn't one, which for codex is always.
+    fn transcript(
+        &self,
+        workspace_id: &str,
+        session: Option<&str>,
+        offset: u64,
+    ) -> Result<Option<TranscriptPage>, String>;
+    /// Keep a photo as a file, to go with a message. `n` is its place in that message.
+    fn save_photo(&self, photo: &Photo, n: usize) -> Result<String, String>;
+    /// Do something to an agent for the phone with this id, and wait for how it went.
+    fn act(
+        &self,
+        phone: &str,
+        workspace_id: &str,
+        action: Action,
+    ) -> Result<serde_json::Value, String>;
+    /// A phone began pressing keys in an agent's terminal.
+    fn typed(&self, phone: &str, workspace_id: &str);
 }
 
 /// Whether a peer may see or drive this workspace: agents, not the plain shell

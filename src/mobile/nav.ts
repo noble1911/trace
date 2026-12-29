@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 // Where in the app you are. Each step forward is an entry in the page's own history, so
-// Android's back button and gesture walk it back, and leave the app from the first screen.
+// Android's back button and gesture walk it back (`backButton.ts`).
 
 export type Screen =
+  | { name: "machines" }
+  | { name: "addMachine" }
   | { name: "agents" }
   | { name: "boards" }
   | { name: "computers" }
@@ -14,10 +16,12 @@ export type Screen =
   | { name: "card"; address: string; board: string; key: string }
   | { name: "addCard"; address: string; board: string; column: string };
 
-const HOME: Screen = { name: "agents" };
+const HOME: Screen = { name: "machines" };
 
 /** What each screen needs beside its name. */
 const NEEDS: { [N in Screen["name"]]: readonly string[] } = {
+  machines: [],
+  addMachine: [],
   agents: [],
   boards: [],
   computers: [],
@@ -53,6 +57,17 @@ export function go(screen: Screen): void {
   if (JSON.stringify(screen) === JSON.stringify(current)) return;
   window.history.pushState(screen, "");
   show(screen);
+}
+
+/** Show `screen` in place of this one, which back then never returns to. */
+export function replace(screen: Screen): void {
+  window.history.replaceState(screen, "");
+  show(screen);
+}
+
+/** The first screen is showing: nothing has been picked, and no alert has led anywhere. */
+export function isAtStart(): boolean {
+  return current.name === HOME.name;
 }
 
 export function goBack(): void {

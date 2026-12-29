@@ -95,9 +95,14 @@ impl Sink for Notes {
         self.note(format!("settled {}", ids.join(",")));
     }
     fn chat(&self, event: &Event) {
-        if let Event::Chat { rows, .. } = event {
-            self.note(format!("rows {}", rows.len()));
-        }
+        self.note(match event {
+            Event::Chat { rows, .. } => format!("rows {}", rows.len()),
+            Event::Transcript { items, .. } => format!("items {}", items.len()),
+            Event::Attached { cols, rows, .. } => format!("attached {cols}x{rows}"),
+            Event::Screen { cols, rows, .. } => format!("screen {cols}x{rows}"),
+            Event::Output { seq, .. } => format!("output {seq}"),
+            other => format!("{other:?}"),
+        });
     }
 }
 
@@ -217,6 +222,57 @@ fn rows_reach_the_screen_and_a_refusal_ends_the_line() {
         heard,
         ["connected box", "rows 2", "down It isn't paired any more."]
     );
+}
+
+#[test]
+fn a_terminals_screen_and_transcript_reach_the_screen_in_order() {
+    let workspace_id = || "a".to_string();
+    let (heard, _) = run(
+        vec![vec![
+            welcome(),
+            Step::Say(Event::Attached {
+                id: Some(1),
+                workspace_id: workspace_id(),
+                reset: false,
+                cols: 120,
+                rows: 40,
+            }),
+            Step::Say(Event::Output {
+                workspace_id: workspace_id(),
+                seq: 3,
+                data: "eA==".into(),
+            }),
+            Step::Say(Event::Screen {
+                workspace_id: workspace_id(),
+                cols: 90,
+                rows: 30,
+                fresh: false,
+            }),
+            Step::Say(Event::Transcript {
+                id: None,
+                workspace_id: workspace_id(),
+                items: vec![serde_json::json!({})],
+                reset: false,
+                older: false,
+                more: None,
+            }),
+            Step::Say(Event::Turn {
+                workspace_id: workspace_id(),
+                event: "stop".into(),
+                background_tasks: 0,
+                notification_type: None,
+                message: None,
+                last_message: None,
+            }),
+            Step::HangUp,
+        ]],
+        1,
+    );
+    assert_eq!(
+        heard[1..5],
+        ["attached 120x40", "output 3", "screen 90x30", "items 1"]
+    );
+    assert_eq!(heard.len(), 6, "a turn isn't a screen's: {heard:?}");
 }
 
 #[test]

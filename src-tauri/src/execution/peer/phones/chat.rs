@@ -25,6 +25,11 @@ pub fn page<T: serde::Serialize>(
     limit: usize,
 ) -> Page {
     let end = before.map_or(rows.len(), |b| rows.partition_point(|r| seq(r) < b));
+    page_to(rows, end, limit)
+}
+
+/// The last `limit` of the first `end` of `rows`.
+pub fn page_to<T: serde::Serialize>(rows: &[T], end: usize, limit: usize) -> Page {
     let mut taken = Vec::new();
     let mut size = 0;
     for row in rows[..end].iter().rev().take(limit.max(1)) {
@@ -40,6 +45,24 @@ pub fn page<T: serde::Serialize>(
         more: taken.len() < end,
         rows: taken,
     }
+}
+
+/// All of `rows`, in as many pages as they need.
+pub fn frames<T: serde::Serialize>(rows: &[T]) -> Vec<Vec<Value>> {
+    let mut frames = Vec::new();
+    let mut size = 0;
+    for row in rows {
+        let (value, len) = sendable(row);
+        if frames.is_empty() || size + len > MAX_PAGE {
+            frames.push(Vec::new());
+            size = 0;
+        }
+        size += len;
+        if let Some(frame) = frames.last_mut() {
+            frame.push(value);
+        }
+    }
+    frames
 }
 
 /// A row as JSON, with long texts cut if it's too big to send, and its length.
@@ -104,5 +127,17 @@ mod tests {
         let cut = page(&huge, seq, None, 1);
         assert_eq!(seqs(&cut), [2]);
         assert!(cut.rows[0].to_string().len() < MAX_ROW);
+    }
+
+    #[test]
+    fn rows_that_dont_fit_one_frame_go_in_several_in_order() {
+        assert!(frames::<Value>(&[]).is_empty());
+        let sent = frames(&rows(12, &"x".repeat(100 * 1024)));
+        assert!(sent.len() > 1);
+        assert!(sent
+            .iter()
+            .all(|f| Value::from(f.clone()).to_string().len() < 600 * 1024));
+        let order: Vec<u64> = sent.iter().flatten().map(seq).collect();
+        assert_eq!(order, (1..=12).collect::<Vec<_>>());
     }
 }

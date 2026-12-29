@@ -274,6 +274,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - Publishing a GitHub release (tag `vX.Y.Z`) triggers `.github/workflows/release.yml`. It builds macOS, Linux and
   Windows at the tag's version and uploads each one's installers plus updater bundle + minisign signature. Once
   all three succeed, its last job merges their parts into `latest.json`: if any fails, nobody is offered the release.
+  Beside them, its `android` job uploads the phone app's signed APK if the `ANDROID_*` secrets are set
+  (`mobile/scripts/make-signing-key.sh`); `latest.json` never waits for it (`docs/MOBILE_PLAN.md`, Releases).
+- `.github/workflows/android.yml` compiles the phone app for Android on pull requests that touch it.
 - `.github/workflows/pr-checks.yml` runs on every pull request (Linux): typecheck, Biome, node tests, `cargo fmt`,
   clippy, `cargo test`, the platform-boundary script, `npm audit` and `cargo audit`.
 - `.github/workflows/cross-platform.yml` is the other CI: it builds and tests all three OSes, by hand and on

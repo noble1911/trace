@@ -294,6 +294,7 @@ borrowing one:
 | Branch, worktree | `Branch` | epic |
 | Queue a message | `ListPlus` | |
 | Slash commands (the composer's `/` menu) | `Slash` | `Code` |
+| The Enter key, on the phone's row of terminal keys | `Enter` | `Send` |
 | Task list | `ListChecks` | `Check` |
 | A plan: the Plan tab, its documents, *Plan* mode | `Plan` | `ListChecks` |
 | Import ↓ / Export ↑ | `Download` / `Upload` | |
@@ -301,6 +302,9 @@ borrowing one:
 | Sign in with GitHub / with a token | `GitHub` / `Key` | `Plug` |
 | One / side by side / swipe (Gallery) | `Square` / `Compare` / `MoveHorizontal` | words |
 | AI, the assistant | `Sparkles` | |
+| A paired computer (phone) | `Computer` | `Terminal` |
+| Alerts muted | `BellOff` | `Ban` |
+| The app is locked (phone) | `Lock` | `Key`, `Shield` |
 
 ## 5. States and affordances
 

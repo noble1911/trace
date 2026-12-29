@@ -8,7 +8,9 @@ mod commands;
 mod engine;
 mod follow;
 mod line;
+mod lock;
 mod machines;
+mod newer;
 #[cfg_attr(not(target_os = "android"), path = "phone_stub.rs")]
 mod phone;
 mod pulse;
@@ -41,15 +43,21 @@ pub fn run() {
             commands::mobile_snapshot,
             commands::mobile_pair,
             commands::mobile_forget,
+            commands::mobile_leave,
             commands::mobile_readiness,
             commands::mobile_ask_notifications,
             commands::mobile_ask_unrestricted,
             commands::mobile_hold_awake,
+            commands::mobile_newer,
             commands::mobile_ask,
             commands::mobile_look,
             commands::mobile_opened,
             commands::mobile_choices,
             commands::mobile_choose,
+            commands::mobile_mute,
+            commands::mobile_lock,
+            commands::mobile_unlock,
+            commands::mobile_set_lock,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = started {

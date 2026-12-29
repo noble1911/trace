@@ -1,0 +1,79 @@
+/* A terminal agent: its transcript or its screen, over what it asks and the message box. */
+.mo-views {
+  flex: none;
+  padding: 0 16px 8px;
+}
+
+/* The computer's terminal at its own size, scaled. The area is the size it's drawn at,
+   so the pane scrolls by that; a short one sits at the bottom, by the keys. */
+.mo-term {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 8px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--pty-bg);
+}
+.mo-term-pane {
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  /* A pinch is ours (usePanZoom). */
+  touch-action: pan-x pan-y;
+}
+.mo-term-area {
+  flex: none;
+  margin-top: auto;
+  overflow: hidden;
+}
+.mo-term-host {
+  width: max-content;
+  transform-origin: 0 0;
+  /* It's only looked at: a tap mustn't open the keyboard. */
+  pointer-events: none;
+}
+.mo-term-host .xterm .xterm-viewport {
+  background-color: var(--pty-bg);
+}
+.mo-term-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg-0);
+}
+.mo-keys {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 8px 8px 4px;
+}
+.mo-key {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding-inline: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+}
+.mo-key.left svg {
+  transform: rotate(90deg);
+}
+.mo-key.up svg {
+  transform: rotate(180deg);
+}
+.mo-key.right svg {
+  transform: rotate(-90deg);
+}
+
+/* What it asks stays above the message box: a long one scrolls inside itself. */
+.mo-ask {
+  flex: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 8px 8px 4px;
+}

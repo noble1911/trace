@@ -25,6 +25,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(120);
 pub enum Action {
     Send {
         text: String,
+        /// Files on this computer to go with it: the phone's photos, saved.
+        attachments: Vec<String>,
     },
     Answer {
         request_id: String,
@@ -111,6 +113,8 @@ impl Action {
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
     pub id: String,
+    /// The phone's name, for the activity log.
+    pub phone: String,
     pub workspace_id: String,
     pub action: Action,
 }
@@ -126,16 +130,18 @@ impl Relay {
     /// Hand `action` to the window with `emit`, and wait for how it went. Blocking.
     pub fn ask(
         &self,
+        phone: &str,
         workspace_id: &str,
         action: Action,
         emit: impl FnOnce(Asked) -> Result<(), String>,
     ) -> Outcome {
-        self.ask_within(ANSWER_WITHIN, workspace_id, action, emit)
+        self.ask_within(ANSWER_WITHIN, phone, workspace_id, action, emit)
     }
 
     fn ask_within(
         &self,
         wait: Duration,
+        phone: &str,
         workspace_id: &str,
         action: Action,
         emit: impl FnOnce(Asked) -> Result<(), String>,
@@ -145,6 +151,7 @@ impl Relay {
         self.0.lock().insert(id.clone(), tx);
         let outcome = emit(Asked {
             id: id.clone(),
+            phone: phone.to_string(),
             workspace_id: workspace_id.to_string(),
             action,
         })
@@ -174,13 +181,13 @@ mod tests {
     #[test]
     fn the_windows_answer_comes_back_to_whoever_asked() {
         let relay = Relay::default();
-        let ok = relay.ask("w", Action::Start, |asked| {
-            assert_eq!(asked.workspace_id, "w");
+        let ok = relay.ask("Pixel", "w", Action::Start, |asked| {
+            assert_eq!((&*asked.phone, &*asked.workspace_id), ("Pixel", "w"));
             relay.resolve(&asked.id, None, json!({ "a": 1 }));
             Ok(())
         });
         assert_eq!(ok, Ok(json!({ "a": 1 })));
-        let failed = relay.ask("w", Action::Stop, |asked| {
+        let failed = relay.ask("Pixel", "w", Action::Stop, |asked| {
             relay.resolve(&asked.id, Some("It didn't stop.".into()), Value::Null);
             Ok(())
         });
@@ -193,7 +200,7 @@ mod tests {
         let relay = Relay::default();
         let wait = Duration::from_millis(10);
         assert!(relay
-            .ask_within(wait, "w", Action::Interrupt, |_| Ok(()))
+            .ask_within(wait, "Pixel", "w", Action::Interrupt, |_| Ok(()))
             .is_err());
         assert!(relay.0.lock().is_empty());
     }

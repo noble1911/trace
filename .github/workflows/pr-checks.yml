@@ -49,7 +49,7 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
 
       # The protocol the desktop shares with the phone app, and that app's own Rust. Its
-      # Android half (Kotlin, JNI) needs the Android SDK, so it isn't built here.
+      # Android half (Kotlin, JNI) is built by `android.yml`, when it's touched.
       - name: Phone app
         run: |
           for crate in crates/trace-peer mobile/src-tauri; do

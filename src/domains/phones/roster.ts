@@ -1,3 +1,4 @@
+import type { PullRequest } from "@/domains/issues/types";
 import type { AnswerChoice } from "@/domains/live/answer";
 import type { Ask, LiveInfo } from "@/domains/live/types";
 import type { RosterEntry } from "@/domains/sessions/agentRoster";
@@ -18,6 +19,19 @@ export interface RosterInput {
   scheduledTitle: (workspaceId: string) => string | null;
   transportOf: (workspaceId: string) => string | null;
   choicesFor: (ask: Ask | null) => AnswerChoice[];
+  /** A ticket's status on its board, once read. */
+  statusOf: (key: string) => string | null;
+  subagentsOf: (workspaceId: string) => number;
+  prOf: (workspaceId: string) => PullRequest | null;
+}
+
+const ENDED: readonly string[] = ["merged", "closed", "declined"];
+
+/** "PR #42", and "PR #42 merged" once it has ended. */
+export function prWords(pr: PullRequest | null): string | null {
+  if (!pr) return null;
+  const name = `PR #${pr.number}`;
+  return ENDED.includes(pr.state) ? `${name} ${pr.state}` : name;
 }
 
 /** Names one ask, so an answer sent for it can't land on the next. */
@@ -64,6 +78,9 @@ export function buildRoster(input: RosterInput): PhoneAgent[] {
       ask: info ? askOf(info, transport === "chat", input) : null,
       lastMessage: info?.lastMessage ?? null,
       update: info?.update ?? null,
+      status: of.kind === "ticket" ? input.statusOf(workspaceId) : null,
+      subagents: input.subagentsOf(workspaceId),
+      pr: prWords(input.prOf(workspaceId)),
     });
   };
 

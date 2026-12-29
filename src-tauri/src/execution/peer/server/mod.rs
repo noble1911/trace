@@ -12,6 +12,7 @@ mod greet;
 mod handler;
 mod phone;
 mod slots;
+mod tails;
 #[cfg(test)]
 pub(crate) mod testing;
 

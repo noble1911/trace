@@ -22,6 +22,8 @@ interface MobileStore extends MobileSnapshot {
   show: (snapshot: MobileSnapshot) => void;
   pick: (address: string) => void;
   setVisible: (on: boolean) => void;
+  /** Drop what's known of the agents: the app has locked. */
+  clear: () => void;
   /** Read both again: they weren't sent while the app was out of sight. */
   refresh: () => Promise<void>;
   checkReady: () => Promise<void>;
@@ -42,8 +44,12 @@ export const useMobile = create<MobileStore>((set, get) => ({
     set({ picked: address });
   },
   setVisible: (isVisible) => set({ isVisible }),
+  clear: () => set({ machines: [], log: [], isLoaded: false }),
   async refresh() {
-    get().show(await mobileSnapshot());
+    const snapshot = await mobileSnapshot().catch(() => null);
+    // Refused: it has just locked, and is read again once it's opened.
+    if (!snapshot) return;
+    get().show(snapshot);
     await get().checkReady();
   },
   async checkReady() {
@@ -64,6 +70,11 @@ export function useAgent({ address, workspaceId }: AgentRef): PhoneAgent | undef
   return useMobile((s) =>
     s.machines.find((m) => m.address === address)?.agents.find((a) => a.workspaceId === workspaceId)
   );
+}
+
+/** The agent on a ticket, which goes by the ticket's own key. */
+export function ticketAgent(agents: readonly PhoneAgent[], key: string): PhoneAgent | undefined {
+  return agents.find((a) => a.kind === "ticket" && a.workspaceId === key);
 }
 
 /** Names an agent across computers, for what this app keeps about it (its chat, a draft). */

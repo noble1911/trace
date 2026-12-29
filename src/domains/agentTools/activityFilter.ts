@@ -1,4 +1,5 @@
 import type { ActivityEvent } from "@/domains/activity/types";
+import { phoneOf } from "../activity/phone.ts";
 
 // read_activity's filters over trace's activity log. Pure, so `npm test` can
 // load it.
@@ -77,5 +78,7 @@ export function filterActivity(events: ActivityEvent[], q: ActivityQuery): Activ
 export function activityLine(e: ActivityEvent): string {
   const at = new Date(e.at).toISOString().replace(/\.\d{3}Z$/, "Z");
   const about = e.issueKey ?? e.subject ?? e.workspaceId;
-  return `${at} · ${e.kind} · ${e.actor}${about ? ` · ${about}` : ""} · ${e.title}`;
+  const phone = phoneOf(e);
+  const who = phone ? `${e.actor} (from ${phone})` : e.actor;
+  return `${at} · ${e.kind} · ${who}${about ? ` · ${about}` : ""} · ${e.title}`;
 }

@@ -31,14 +31,22 @@ pub struct Asks {
     watched: AtomicBool,
 }
 
-/// What a screen may ask for. The rest of the protocol is the line's own business.
+/// What a screen may ask for. The rest of the protocol is the line's own business, or a
+/// computer's: a phone never resizes a terminal.
 pub fn is_allowed(request: &Request) -> bool {
     matches!(
         request,
         Request::OpenChat { .. }
             | Request::ChatBefore { .. }
             | Request::CloseChat { .. }
+            | Request::OpenTranscript { .. }
+            | Request::TranscriptBefore { .. }
+            | Request::CloseTranscript { .. }
+            | Request::Attach { .. }
+            | Request::Detach { .. }
+            | Request::Input { .. }
             | Request::Send { .. }
+            | Request::Photo { .. }
             | Request::Answer { .. }
             | Request::Choose { .. }
             | Request::Interrupt { .. }
@@ -55,6 +63,17 @@ pub fn is_allowed(request: &Request) -> bool {
     )
 }
 
+/// The requests a machine only answers if they fail.
+fn is_unanswered(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::CloseChat { .. }
+            | Request::CloseTranscript { .. }
+            | Request::Detach { .. }
+            | Request::Input { .. }
+    )
+}
+
 impl Asks {
     /// Queue `request`. The receiver hears once how it went.
     pub fn ask(&self, request: Request) -> Result<Receiver<Answer>, String> {
@@ -64,8 +83,7 @@ impl Asks {
             return Err("Not connected to that computer.".to_string());
         }
         let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
-        if matches!(request, Request::CloseChat { .. }) {
-            // The one request a machine doesn't answer.
+        if is_unanswered(&request) {
             let _ = tell.send(Ok(Value::Null));
         } else {
             state.waiting.insert(id, tell);
@@ -82,7 +100,10 @@ impl Asks {
     /// Pass on an event's answer, if it is one.
     pub fn settle(&self, event: &Event) {
         let (id, answer) = match event {
-            Event::Done { id } | Event::Chat { id: Some(id), .. } => (*id, Ok(Value::Null)),
+            Event::Done { id }
+            | Event::Chat { id: Some(id), .. }
+            | Event::Transcript { id: Some(id), .. }
+            | Event::Attached { id: Some(id), .. } => (*id, Ok(Value::Null)),
             Event::Reply { id, data } => (*id, Ok(data.clone())),
             Event::Error {
                 id: Some(id),
@@ -167,16 +188,46 @@ mod tests {
     }
 
     #[test]
-    fn closing_a_chat_needs_no_answer() {
+    fn closing_a_view_and_pressing_a_key_need_no_answer() {
+        let asks = Asks::default();
+        asks.open();
+        let workspace_id = || "a".to_string();
+        for request in [
+            Request::CloseChat {
+                workspace_id: workspace_id(),
+            },
+            Request::Detach {
+                workspace_id: workspace_id(),
+            },
+            Request::Input {
+                workspace_id: workspace_id(),
+                data: "Gw==".into(),
+            },
+        ] {
+            let told = asks.ask(request.clone()).unwrap();
+            assert_eq!(told.recv().unwrap(), Ok(Value::Null));
+            assert_eq!(asks.next().map(|(_, sent)| sent), Some(request));
+        }
+    }
+
+    #[test]
+    fn a_screen_is_open_once_its_size_is_known() {
         let asks = Asks::default();
         asks.open();
         let told = asks
-            .ask(Request::CloseChat {
+            .ask(Request::Attach {
                 workspace_id: "a".into(),
+                from_seq: 0,
             })
             .unwrap();
+        asks.settle(&Event::Attached {
+            id: asks.next().map(|(id, _)| id),
+            workspace_id: "a".into(),
+            reset: false,
+            cols: 80,
+            rows: 24,
+        });
         assert_eq!(told.recv().unwrap(), Ok(Value::Null));
-        assert!(asks.next().is_some());
     }
 
     #[test]
@@ -184,5 +235,10 @@ mod tests {
         assert!(is_allowed(&stop()));
         assert!(!is_allowed(&Request::List));
         assert!(!is_allowed(&Request::Alerts { since: 0 }));
+        assert!(!is_allowed(&Request::Resize {
+            workspace_id: "a".into(),
+            cols: 40,
+            rows: 60,
+        }));
     }
 }

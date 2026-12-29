@@ -256,6 +256,8 @@ pub fn resize_agent(
         h.cols = cols;
         h.rows = rows;
     }
+    // A phone showing this terminal draws it at the same size.
+    crate::execution::peer::publish::screen(&state, &issue_key, cols, rows, false);
     let sessions = state.pty_sessions.lock();
     match sessions.get(&issue_key) {
         Some(session) => session.resize(cols, rows).map(|()| true),

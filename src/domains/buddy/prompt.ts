@@ -1,4 +1,5 @@
 import type { ActivityEvent } from "@/domains/activity/types";
+import { phoneOf } from "../activity/phone.ts";
 
 // What the buddy is told before each bubble: the occasion, the new events (with
 // the agent's own closing words where we have them), a one-line board status,
@@ -34,7 +35,7 @@ function eventLine(e: ActivityEvent, now: number): string {
   const failing = Array.isArray(e.data?.failing) ? ` (failing: ${e.data.failing.join(", ")})` : "";
   const by =
     e.actor === "user"
-      ? " [by the user]"
+      ? ` [by the user${phoneOf(e) ? ", from their phone" : ""}]`
       : e.actor === "orchestrator"
         ? " [by the orchestrator bot]"
         : "";

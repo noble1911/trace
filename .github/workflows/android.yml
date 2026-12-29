@@ -1,0 +1,46 @@
+# Compiles the phone app for Android on pull requests that touch it: its Kotlin, its Rust
+# for a phone and the calls between them, none of which `pr-checks.yml` builds. Nothing is
+# signed or published; releases are `release.yml`.
+name: Android
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "crates/trace-peer/**"
+      - "src/mobile/**"
+      - ".github/actions/android-setup/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the phone app
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/android-setup
+
+      - name: Build
+        run: bash mobile/scripts/build-android.sh debug aarch64
+
+      # A release also drops and renames unused code, which can take what Rust calls by
+      # name. Only Gradle's half is built again, around the debug library just made: an
+      # optimised one takes many minutes and would show nothing more.
+      - name: Check a release keeps what it needs
+        working-directory: mobile/src-tauri/gen/android
+        run: |
+          bash ./gradlew --console=plain assembleArm64Release -x rustBuildArm64Release \
+            -PabiList=arm64-v8a -ParchList=arm64 -PtargetList=aarch64
+          bash "$GITHUB_WORKSPACE/mobile/scripts/check-apk.sh" \
+            app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk

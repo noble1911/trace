@@ -29,6 +29,15 @@ export const ACTION_ICONS = {
       <path d="m4.9 4.9 14.2 14.2" />
     </Base>
   ),
+  /** Muted: no alerts from this. */
+  BellOff: (p: IconProps) => (
+    <Base {...p}>
+      <path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14" />
+      <path d="M8.7 3a6 6 0 0 1 9.3 5c0 2.1.3 3.8.8 5.1" />
+      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+      <path d="m2 2 20 20" />
+    </Base>
+  ),
   /** Delete permanently. */
   Trash: (p: IconProps) => (
     <Base {...p}>
@@ -137,7 +146,14 @@ export const ACTION_ICONS = {
       <path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.6a4 4 0 0 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5" />
     </Base>
   ),
-  /** Jump to the newest part of a list (arrow-down). */
+  /** The Enter key (corner-down-left), on a phone's row of terminal keys. */
+  Enter: (p: IconProps) => (
+    <Base {...p}>
+      <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+      <path d="m9 10-5 5 5 5" />
+    </Base>
+  ),
+  /** Jump to the newest part of a list (arrow-down); turned, a terminal's arrow keys. */
   ArrowDown: (p: IconProps) => (
     <Base {...p}>
       <path d="M12 5v14M19 12l-7 7-7-7" />

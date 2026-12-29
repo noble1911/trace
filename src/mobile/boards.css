@@ -1,0 +1,229 @@
+/* The first screens' tabs, starting a session, and boards. */
+
+.mo-tabs {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--border-faint);
+  background: var(--bg-1);
+}
+.mo-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  font-size: var(--text-label);
+  color: var(--fg-3);
+}
+.mo-tab[aria-current="page"] {
+  color: var(--c-accent);
+}
+.mo-empty-action {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+/* Forms. */
+.mo-form .field input,
+.mo-form .field textarea,
+.mo-select {
+  width: 100%;
+  min-height: var(--control-h);
+  font-family: inherit;
+}
+.mo-form .field .mo-task {
+  min-height: 160px;
+  max-height: 45vh;
+  line-height: 1.45;
+  resize: none;
+}
+.mo-error {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--c-danger);
+  overflow-wrap: anywhere;
+}
+
+/* The boards, and a repo to pick. */
+.mo-board-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: left;
+}
+.mo-board-row:active {
+  background: var(--fill-soft);
+}
+.mo-board-row:disabled {
+  opacity: 0.45;
+}
+
+/* A board: a column of cards at a time. */
+.mo-find {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 10px;
+}
+.mo-find .filter-chip {
+  height: var(--control-h);
+}
+.mo-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  line-height: 1.4;
+  color: var(--fg-0);
+  overflow-wrap: anywhere;
+}
+.mo-key {
+  font-family: var(--font-mono);
+}
+
+.mo-left {
+  padding: 0 16px 10px;
+}
+
+/* A card. */
+.mo-older {
+  padding-bottom: 10px;
+}
+.mo-reading {
+  user-select: text;
+}
+.mo-reading h2 {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mo-reading .mo-label {
+  padding-inline: 0;
+}
+.mo-text {
+  overflow-wrap: anywhere;
+}
+.mo-comment {
+  padding: 10px 0;
+  border-top: 1px solid var(--border-faint);
+}
+.mo-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--text-meta);
+  color: var(--fg-3);
+}
+.mo-comment-author {
+  font-weight: 500;
+  color: var(--fg-1);
+}
+.mo-foot {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-faint);
+}
+.mo-work {
+  display: flex;
+  gap: 8px;
+}
+.mo-work-main {
+  flex: 1;
+  justify-content: center;
+}
+
+/* A card in a column. */
+.mo-tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+.mo-ticket {
+  flex: none;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+}
+.mo-ticket.picked {
+  border-color: var(--fg-4);
+}
+.mo-ticket-open {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+}
+.mo-ticket-agent {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+.mo-ticket > .mo-work {
+  padding: 0 12px 12px;
+}
+
+/* Pick one, at the foot of the screen. */
+.mo-sheet-back {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: var(--overlay);
+}
+.mo-sheet-out {
+  position: absolute;
+  inset: 0;
+}
+.mo-sheet {
+  position: relative;
+  width: 100%;
+  max-height: 75%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bg-1);
+}
+.mo-sheet-title {
+  margin: 0;
+  padding: 16px 0 8px;
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--fg-0);
+}
+.mo-sheet-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+.mo-sheet > .btn {
+  flex: none;
+}
+.mo-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: left;
+  color: var(--fg-0);
+}
+.mo-choice:disabled {
+  opacity: 0.45;
+}

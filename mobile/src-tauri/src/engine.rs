@@ -17,9 +17,10 @@ use trace_peer::ws::WsConnector;
 use crate::asks::{self, Asks};
 use crate::choices::Choices;
 use crate::line::{keep, now_ms};
+use crate::lock::{self, Lock};
 use crate::machines::{self, Machine, Me};
 use crate::phone;
-use crate::shown::{AgentRef, MachineView, Snapshot};
+use crate::shown::{AgentRef, MachineView, Snapshot, Tapped};
 use crate::wake::Wake;
 use crate::watcher::Watcher;
 
@@ -54,37 +55,42 @@ pub struct Engine {
     started: AtomicBool,
     /// The app's window, once there is one.
     screens: Mutex<Option<AppHandle>>,
-    file: PathBuf,
+    pub(crate) file: PathBuf,
+    pub(crate) lock: Mutex<Lock>,
     paired: Mutex<Vec<Machine>>,
-    /// The sorts of alert this phone wants.
+    /// The alerts this phone wants.
     choices: Mutex<Choices>,
     running: Mutex<Vec<Running>>,
     pub(crate) shown: Mutex<Snapshot>,
     screen: Mutex<Screen>,
     /// The agent whose alert was tapped, until a screen shows it.
-    opened: Mutex<Option<AgentRef>>,
+    opened: Mutex<Tapped>,
 }
 
 impl Engine {
     /// This process's engine. The first call's `file` is the one it keeps.
     pub fn shared(file: PathBuf) -> Arc<Self> {
         SHARED
-            .get_or_init(|| {
-                let paired = machines::load(&file);
-                let choices = Choices::load(&file.with_file_name(CHOICES));
-                Arc::new(Engine {
-                    started: AtomicBool::new(false),
-                    screens: Mutex::default(),
-                    file,
-                    paired: Mutex::new(paired),
-                    choices: Mutex::new(choices),
-                    running: Mutex::default(),
-                    shown: Mutex::default(),
-                    screen: Mutex::default(),
-                    opened: Mutex::default(),
-                })
-            })
+            .get_or_init(|| Arc::new(Self::new(file, phone::HAS_SCREEN_LOCK)))
             .clone()
+    }
+
+    pub(crate) fn new(file: PathBuf, has_screen_lock: Option<bool>) -> Self {
+        Engine {
+            started: AtomicBool::new(false),
+            screens: Mutex::default(),
+            lock: Mutex::new(Lock::load(
+                &file.with_file_name(lock::FILE),
+                has_screen_lock,
+            )),
+            paired: Mutex::new(machines::load(&file)),
+            choices: Mutex::new(Choices::load(&file.with_file_name(CHOICES))),
+            running: Mutex::default(),
+            shown: Mutex::default(),
+            screen: Mutex::default(),
+            opened: Mutex::default(),
+            file,
+        }
     }
 
     /// The engine, if this process has started it.
@@ -110,12 +116,14 @@ impl Engine {
         self.show_service();
     }
 
-    pub fn snapshot(&self) -> Snapshot {
-        self.shown.lock().clone()
+    pub fn snapshot(&self) -> Result<Snapshot, String> {
+        self.check_unlocked()?;
+        Ok(self.shown.lock().clone())
     }
 
     /// Pair with the machine a code names. Blocking: it's asked for this phone's key.
     pub fn pair(self: &Arc<Self>, code: &str) -> Result<(), String> {
+        self.check_unlocked()?;
         let me = Me {
             name: phone::name(),
             id: machines::device_id(&self.file.with_file_name("device"))?,
@@ -133,6 +141,7 @@ impl Engine {
     }
 
     pub fn forget(&self, address: &str) -> Result<(), String> {
+        self.check_unlocked()?;
         {
             let mut list = self.paired.lock();
             list.retain(|m| m.address != address);
@@ -141,7 +150,7 @@ impl Engine {
         self.drop_line(address);
         self.show_service();
         self.tell();
-        Ok(())
+        self.change_choices(|c| c.forget(address))
     }
 
     /// The number of the last alert shown from a machine.
@@ -164,17 +173,52 @@ impl Engine {
         }
     }
 
-    pub(crate) fn wants(&self, alert: &Alert) -> bool {
-        self.choices.lock().wants(alert)
+    /// Remember when a machine was heard from, so a later start can say.
+    pub(crate) fn saw_machine(&self, address: &str, at: u64, is_gone: bool) {
+        let mut list = self.paired.lock();
+        let machine = list.iter_mut().find(|m| m.address == address);
+        if !machine.is_some_and(|m| m.seen(at, is_gone)) {
+            return;
+        }
+        if let Err(e) = machines::save(&self.file, &list) {
+            phone::log(&format!("Couldn't save when a computer was seen: {e}"));
+        }
     }
 
-    pub fn choices(&self) -> Choices {
-        self.choices.lock().clone()
+    /// Whether to raise `agent`'s `alert`.
+    pub(crate) fn wants(&self, agent: &AgentRef, alert: &Alert) -> bool {
+        let choices = self.choices.lock();
+        choices.wants(alert) && !choices.is_muted(agent)
     }
 
-    pub fn choose(&self, choices: Choices) -> Result<(), String> {
-        choices.save(&self.file.with_file_name(CHOICES))?;
-        *self.choices.lock() = choices;
+    pub fn choices(&self) -> Result<Choices, String> {
+        self.check_unlocked()?;
+        Ok(self.choices.lock().clone())
+    }
+
+    /// Set the sorts of alert this phone wants. Its muted agents stay as they are.
+    pub fn choose(&self, sorts: Choices) -> Result<(), String> {
+        self.check_unlocked()?;
+        self.change_choices(|c| {
+            let muted = std::mem::take(&mut c.muted);
+            *c = Choices { muted, ..sorts };
+        })
+    }
+
+    pub fn mute(&self, agent: AgentRef, on: bool) -> Result<(), String> {
+        self.check_unlocked()?;
+        self.change_choices(|c| c.mute(agent, on))
+    }
+
+    /// Kept only once it's saved.
+    fn change_choices(&self, change: impl FnOnce(&mut Choices)) -> Result<(), String> {
+        let mut held = self.choices.lock();
+        let mut next = held.clone();
+        change(&mut next);
+        if next != *held {
+            next.save(&self.file.with_file_name(CHOICES))?;
+            *held = next;
+        }
         Ok(())
     }
 
@@ -205,10 +249,9 @@ impl Engine {
             wake: wake.clone(),
             asks: asks.clone(),
         });
-        self.shown.lock().machines.push(MachineView::new(
-            machine.address.clone(),
-            machine.name.clone(),
-        ));
+        let mut view = MachineView::new(machine.address.clone(), machine.name.clone());
+        view.last_seen = machine.last_seen;
+        self.shown.lock().machines.push(view);
         let watcher = Watcher {
             engine: self.clone(),
             address: machine.address.clone(),
@@ -221,15 +264,19 @@ impl Engine {
     /// again when they're back.
     pub(crate) fn tell(&self) {
         if self.screen.lock().is_visible {
-            self.emit(CHANGED, self.snapshot());
+            if let Ok(snapshot) = self.snapshot() {
+                self.emit(CHANGED, snapshot);
+            }
         }
     }
 
     pub(crate) fn show_chat(&self, address: &str, event: &Event) {
-        self.emit(CHAT, json!({ "address": address, "event": event }));
+        if !self.is_locked() {
+            self.emit(CHAT, json!({ "address": address, "event": event }));
+        }
     }
 
-    fn emit(&self, name: &str, payload: impl serde::Serialize + Clone) {
+    pub(crate) fn emit(&self, name: &str, payload: impl serde::Serialize + Clone) {
         let screens = self.screens.lock().clone();
         if let Some(app) = screens {
             let _ = app.emit(name, payload);
@@ -240,6 +287,13 @@ impl Engine {
     pub fn ask(&self, address: &str, request: Request) -> Result<Value, String> {
         if !asks::is_allowed(&request) {
             return Err("Not something a screen can ask for.".to_string());
+        }
+        // Closing a view shows nothing, and stops it being sent here for no one.
+        if !matches!(
+            request,
+            Request::CloseChat { .. } | Request::CloseTranscript { .. } | Request::Detach { .. }
+        ) {
+            self.check_unlocked()?;
         }
         // An agent that stopped for no clear reason: this says whether the phone asked.
         match &request {
@@ -266,13 +320,20 @@ impl Engine {
         for r in self.running.lock().iter() {
             r.asks.watch(is_visible);
         }
-        if let (true, Some(agent)) = (is_visible, &agent) {
+        let is_locked = self.is_locked();
+        let in_sight = agent.as_ref().filter(|_| is_visible);
+        let is_read = self.opened.lock().look(in_sight);
+        if let (true, false, Some(agent)) = (is_read, is_locked, in_sight) {
             phone::lower(&agent.key());
         }
         *self.screen.lock() = Screen { is_visible, agent };
     }
 
     pub(crate) fn is_looking_at(&self, agent: &AgentRef) -> bool {
+        // Behind the lock nobody has read it.
+        if self.is_locked() {
+            return false;
+        }
         let screen = self.screen.lock();
         screen.is_visible && screen.agent.as_ref() == Some(agent)
     }
@@ -280,13 +341,14 @@ impl Engine {
     /// An alert was tapped.
     #[cfg(target_os = "android")]
     pub fn open(&self, key: &str) {
-        *self.opened.lock() = AgentRef::from_key(key);
+        *self.opened.lock() = Tapped::new(AgentRef::from_key(key));
         self.emit(OPENED, ());
     }
 
-    /// The agent whose alert was tapped, once.
+    /// The agent whose alert was tapped, once. It waits for the lock to be opened.
     pub fn take_opened(&self) -> Option<AgentRef> {
-        self.opened.lock().take()
+        self.check_unlocked().ok()?;
+        self.opened.lock().tell()
     }
 
     pub(crate) fn log(&self, text: String) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { I } from "@/components/Icon";
 import { existingAttachments } from "@/ipc/composer";
 import { isImagePath, shownName } from "./attachmentFiles";
+import { useChatView } from "./chatContext";
 import { useAttachmentPreview } from "./hooks/useAttachmentPreview";
 import type { StripImage } from "./ImageStrip";
 import { ImageViewer } from "./ImageViewer";
@@ -10,9 +11,11 @@ import { loadPreview } from "./previewCache";
 // What went with a message you sent, under its text: a thumbnail per picture, drawn
 // as the ones an agent looked at are (click for the whole picture, the message's
 // others a step either side), and a chip per other file. A file that's gone since
-// shows as a quiet "missing" chip.
+// shows as a quiet "missing" chip. On a phone they're on the agent's computer, so each is
+// a chip.
 
 export function SentAttachments({ paths }: { paths: string[] }) {
+  const { remote } = useChatView();
   const files = paths.filter((p) => !isImagePath(p));
   const gone = useGone(files);
   const [viewing, setViewing] = useState<{ images: StripImage[]; index: number } | null>(null);
@@ -24,10 +27,10 @@ export function SentAttachments({ paths }: { paths: string[] }) {
   return (
     <div className="ac-sent-files">
       {paths.map((path) =>
-        isImagePath(path) ? (
+        isImagePath(path) && !remote ? (
           <SentImage key={path} path={path} onOpen={() => open(path)} />
         ) : (
-          <FileChip key={path} path={path} missing={gone.has(path)} />
+          <FileChip key={path} path={path} missing={gone.has(path)} image={isImagePath(path)} />
         )
       )}
       {viewing && (

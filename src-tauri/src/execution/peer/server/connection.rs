@@ -110,8 +110,8 @@ fn run(ws: &mut Socket, shared: &Shared, guest: &Guest, address: String) -> Stri
         name: guest.name.clone(),
     };
     let mut handler = Handler::new(shared.backend.clone(), from, late_tx);
-    if matches!(guest.access, Access::Phone(_)) {
-        handler = handler.for_phone();
+    if let Access::Phone(id) = &guest.access {
+        handler = handler.for_phone(id);
     }
     ws.get_mut().until = None;
     if ws.get_mut().tcp.set_read_timeout(Some(TICK)).is_err() {

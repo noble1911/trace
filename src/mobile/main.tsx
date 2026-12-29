@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { LockGate } from "./LockGate";
 import { MobileApp } from "./MobileApp";
 import "@/styles/tokens.css";
 import "@/styles/themes.css";
@@ -14,6 +15,7 @@ import "@/components/button.css";
 import "@/components/filter-chip.css";
 import "@/components/spinner.css";
 import "@/components/switch.css";
+import "@/components/segmented.css";
 import "@/components/inline-confirm.css";
 import "@/app/shell.css";
 import "@/domains/inbox/inbox.css";
@@ -32,13 +34,18 @@ import "@/domains/agentChat/mcp.css";
 import "@/domains/agentChat/compact.css";
 import "./mobile.css";
 import "./agents.css";
+import "./terminal.css";
+import "./boards.css";
+import "./photos.css";
 
 const root = document.getElementById("root");
 if (root) {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <ErrorBoundary>
-        <MobileApp />
+        <LockGate>
+          <MobileApp />
+        </LockGate>
       </ErrorBoundary>
     </React.StrictMode>
   );

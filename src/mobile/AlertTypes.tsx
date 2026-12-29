@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
-import { toast } from "@/app/toast";
 import { Switch } from "@/components/Switch";
-import { type AlertChoices, mobileChoices, mobileChoose } from "@/ipc/mobile";
+import { type AlertSort, useAlerts } from "./alertStore";
+import { MutedAgents } from "./MutedAgents";
 
 interface AlertType {
-  id: keyof AlertChoices;
+  id: AlertSort;
   label: string;
   hint?: string;
 }
@@ -26,22 +25,9 @@ const FINISHED: AlertType[] = [
 
 /** Which alerts this phone raises, by what they're about. */
 export function AlertTypes() {
-  const [choices, setChoices] = useState<AlertChoices | null>(null);
-  useEffect(() => {
-    void mobileChoices().then(setChoices);
-  }, []);
+  const { choices, setSort } = useAlerts();
   if (!choices) return null;
 
-  const set = async (id: keyof AlertChoices, on: boolean) => {
-    const next = { ...choices, [id]: on };
-    setChoices(next);
-    try {
-      await mobileChoose(next);
-    } catch (e) {
-      setChoices(choices);
-      toast.error(String(e));
-    }
-  };
   const group = (title: string, types: AlertType[]) => (
     <>
       <h3 className="mo-label">{title}</h3>
@@ -51,7 +37,7 @@ export function AlertTypes() {
             {t.label}
             {t.hint && <span className="mo-meta mo-block">{t.hint}</span>}
           </span>
-          <Switch on={choices[t.id]} label={t.label} onChange={(on) => void set(t.id, on)} />
+          <Switch on={choices[t.id]} label={t.label} onChange={(on) => void setSort(t.id, on)} />
         </div>
       ))}
     </>
@@ -61,6 +47,7 @@ export function AlertTypes() {
       <h2>Alert me about</h2>
       {group("Needs you", NEEDS_YOU)}
       {group("Finished", FINISHED)}
+      <MutedAgents />
     </section>
   );
 }

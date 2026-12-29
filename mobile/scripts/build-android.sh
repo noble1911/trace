@@ -6,6 +6,8 @@
 #   mobile/scripts/build-android.sh [debug|release] [aarch64|x86_64]
 #
 # Needs ANDROID_HOME and NDK_HOME. A phone is aarch64; an emulator on a PC is x86_64.
+# TRACE_MOBILE_VERSION, if set, is the version the app says it is (a release's). A release
+# build comes out unsigned: `sign-apk.sh` signs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,12 +24,23 @@ case "$mode" in
 esac
 Flavor="$(printf '%s' "${flavor:0:1}" | tr '[:lower:]' '[:upper:]')${flavor:1}"
 
+# Gradle has npm run Tauri again, from the repository's root, where it would find the
+# desktop app instead. (Not reached on Windows, where the symlink fails first.)
+export TAURI_APP_PATH="$PWD/src-tauri"
+
+config='{}'
+if [ -n "${TRACE_MOBILE_VERSION:-}" ]; then
+  code="$(bash scripts/version-code.sh "$TRACE_MOBILE_VERSION")"
+  config="{\"version\":\"$TRACE_MOBILE_VERSION\",\"bundle\":{\"android\":{\"versionCode\":$code}}}"
+fi
+
 lib="${CARGO_TARGET_DIR:-src-tauri/target}/$triple/$mode/libtrace_mobile_lib.so"
 rm -f "$lib"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 # shellcheck disable=SC2086 # an empty flag must vanish
-if ! npx tauri android build $flag --apk --target "$target" 2>&1 | tee "$log"; then
+if ! npx tauri android build $flag --apk --split-per-abi --target "$target" \
+  --config "$config" 2>&1 | tee "$log"; then
   # Only the symlink may fail: anything else left no library, or isn't about links.
   if [ ! -f "$lib" ] || ! grep -qi "symbolic link\|symlink" "$log"; then
     exit 1

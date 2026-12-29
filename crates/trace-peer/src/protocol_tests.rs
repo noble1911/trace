@@ -163,3 +163,53 @@ fn a_phones_messages_have_the_shape_the_app_reads() {
     let entry: AgentEntry = serde_json::from_str(r#"{"workspaceId":"w"}"#).expect("reads");
     assert_eq!(entry.title, "");
 }
+
+#[test]
+fn a_terminals_transcript_and_size_have_the_shape_the_app_reads() {
+    let env = parse_request(
+        r#"{"id":3,"type":"transcriptBefore","workspaceId":"w","beforeId":"u:0","limit":50}"#,
+    )
+    .expect("reads");
+    assert!(
+        matches!(&env.request, Request::TranscriptBefore { before_id, .. } if before_id == "u:0")
+    );
+    let live = Event::Transcript {
+        id: None,
+        workspace_id: "w".into(),
+        items: vec![serde_json::json!({ "kind": "reply" })],
+        reset: false,
+        older: false,
+        more: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&live).expect("writes"),
+        serde_json::json!({ "type": "transcript", "workspaceId": "w", "items": [{ "kind": "reply" }] })
+    );
+    let sized = Event::Screen {
+        workspace_id: "w".into(),
+        cols: 120,
+        rows: 40,
+        fresh: true,
+    };
+    let json = serde_json::to_value(&sized).expect("writes");
+    assert_eq!(
+        (&json["type"], &json["fresh"]),
+        (&"screen".into(), &true.into())
+    );
+}
+
+#[test]
+fn a_message_names_photos_sent_ahead_of_it_and_nothing_when_there_are_none() {
+    let env = parse_request(
+        r#"{"id":3,"type":"photo","workspaceId":"w","photoId":"p1","data":"/9j/4A=="}"#,
+    )
+    .expect("reads");
+    assert!(matches!(&env.request, Request::Photo { photo_id, .. } if photo_id == "p1"));
+    assert_eq!(env.id, Some(3));
+    // From an app that has no photos, and to a computer that takes none.
+    let plain = r#"{"id":4,"type":"send","workspaceId":"w","text":"hi"}"#;
+    let env = parse_request(plain).expect("reads");
+    let written = serde_json::to_value(&env).expect("writes");
+    let asked: serde_json::Value = serde_json::from_str(plain).expect("json");
+    assert_eq!(written, asked);
+}

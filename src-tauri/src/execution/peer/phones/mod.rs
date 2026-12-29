@@ -6,12 +6,16 @@
 //! - `roster`: the agents as the renderer last told them, and the alerts raised.
 //! - `relay`: asking the renderer to act on an agent, where starting and answering live.
 //! - `chat`: a conversation in pages small enough to send.
+//! - `photos`: pictures waiting for the message they go with.
+//! - `screen`: a terminal's history, cut and joined the same way.
 
 pub mod chat;
 pub mod code;
 pub mod keys;
+pub mod photos;
 pub mod relay;
 pub mod roster;
+pub mod screen;
 
 use std::collections::HashMap;
 
